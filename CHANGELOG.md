@@ -27,6 +27,7 @@ How this file is kept:
 - **Kernel modules for zapret and SQM:** NFQUEUE, CAKE and IFB are now included, so both can be installed. SQM only shapes traffic the hardware packet engine doesn't handle; turn offload off if you want it to shape everything ([#4](https://github.com/idiazraz/gn630v-alphawrt/issues/4)).
 
 ### Changed
+- **New base: the latest upstream airoha OpenWrt and kernel**, the same as the GN630V. The Black now builds on Sirherobrine23's current airoha OpenWrt branch and its airoha_all kernel (6.18.64), with the open fibre (GPON) stack maintained upstream. Fibre registration and OMCI come from upstream; AlphaWRT keeps its own fixes on top, and the choice between fibre and the 2.5G WAN port works as before.
 - **Fibre traffic goes through the hardware packet engine:** wired IPv4 and IPv6 routing over fibre is offloaded, so the CPU stays nearly idle under load. Wi-Fi traffic still goes through the CPU path.
 - **Pi-hole catches devices with their own DNS:** with Pi-hole on, devices that set their own plain DNS server are sent to the box anyway, and browsers are told to fall back to it. Devices with strict encrypted DNS (for example Android Private DNS set to dns.google, or an iPhone DNS profile) keep working. Blocking encrypted DNS as well is a switch on the Pi-hole page, "Stop devices skipping Pi-hole", off by default.
 - **Every page tidied** on desktop and phone: the VPN page uses the same cards as the rest, Fibre charts are readable on a phone, and notes have an info icon.
@@ -55,6 +56,7 @@ How this file is kept:
 - **A VLAN the fibre provider tags with a priority now passes traffic.** Some OLTs list a VLAN with a priority attached even when they only check the VLAN number; untagged-priority traffic on it was dropped, so a voice VLAN never got an address ([#7](https://github.com/idiazraz/gn630v-alphawrt/issues/7)).
 
 ### Known issues
+- The new base has not been tested on the Black or on a live fibre line yet. Until it has, stay on the current release on the router you rely on.
 - The TEL (phone) port doesn't work yet: its chip isn't identified.
 - Combo and Bridge modes don't get hardware-offloaded bridging yet.
 

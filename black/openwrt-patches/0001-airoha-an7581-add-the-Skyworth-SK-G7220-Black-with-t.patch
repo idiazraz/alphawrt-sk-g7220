@@ -1,0 +1,49 @@
+From ce4cbc8406b7ab2fcb90e387ebbaf29d13dc44db Mon Sep 17 00:00:00 2001
+From: idiazraz <100824525+idiazraz@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 02:34:29 +0000
+Subject: [PATCH] airoha: an7581: add the Skyworth SK-G7220 Black with the
+ AlphaWRT layout
+
+The board dts (en7581-skyworth-sk-g7220.dts, added by the build) uses the
+AlphaWRT flash layout: writable kernel and rootfs slots, a UBI overlay in the
+blank flash after "others", 1 GiB of RAM and GPON or Ethernet WAN on the PON
+SerDes. Images are packed into the stock tclinux format outside OpenWrt.
+
+JFFS2 zlib reads the stock overlay.
+---
+ target/linux/airoha/an7581/config-6.18 |  1 +
+ target/linux/airoha/image/an7581.mk    | 12 ++++++++++++
+ 2 files changed, 13 insertions(+)
+
+diff --git a/target/linux/airoha/an7581/config-6.18 b/target/linux/airoha/an7581/config-6.18
+index b6aee5e7d0..31a52eff8b 100644
+--- a/target/linux/airoha/an7581/config-6.18
++++ b/target/linux/airoha/an7581/config-6.18
+@@ -235,3 +235,4 @@ CONFIG_WANT_DEV_COREDUMP=y
+ CONFIG_XPON_PHY_AIROHA_AN7581=y
+ CONFIG_XPON_PHY_AIROHA_AN758X=y
+ CONFIG_ZONE_DMA32=y
++CONFIG_JFFS2_ZLIB=y
+diff --git a/target/linux/airoha/image/an7581.mk b/target/linux/airoha/image/an7581.mk
+index 6d333134fb..edce1ad296 100644
+--- a/target/linux/airoha/image/an7581.mk
++++ b/target/linux/airoha/image/an7581.mk
+@@ -242,3 +242,15 @@ define Device/skyworth_sk-g7220
+                      airoha-en8811h-firmware kmod-phy-airoha-en8811h
+ endef
+ TARGET_DEVICES += skyworth_sk-g7220
++
++define Device/skyworth_sk-g7220-black
++  $(call Device/FitImageLzma)
++  DEVICE_VENDOR := Skyworth
++  DEVICE_MODEL := SK-G7220
++  DEVICE_VARIANT := Black (AlphaWRT layout)
++  DEVICE_DTS := en7581-skyworth-sk-g7220
++  DEVICE_PACKAGES := kmod-gpio-button-hotplug kmod-leds-gpio kmod-pwm-airoha kmod-phy-airoha-en8811h airoha-en8811h-firmware \
++	kmod-usb3 airoha-an7581-npu-firmware kmod-mt7996e kmod-mt7992-firmware wpad-mbedtls
++  IMAGES :=
++endef
++TARGET_DEVICES += skyworth_sk-g7220-black
+-- 
+2.53.0
+

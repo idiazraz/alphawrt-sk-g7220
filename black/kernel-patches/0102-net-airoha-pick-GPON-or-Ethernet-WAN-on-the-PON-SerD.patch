@@ -1,0 +1,223 @@
+From 66497ef64988ba2caf2e32d5615179fc949177aa Mon Sep 17 00:00:00 2001
+From: idiazraz <100824525+idiazraz@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 02:30:50 +0000
+Subject: [PATCH 102/102] net: airoha: pick GPON or Ethernet WAN on the PON
+ SerDes at boot
+
+Some boards carry either GPON or an Ethernet WAN PHY on the PON SerDes,
+with a switch on the board routing the lanes (the Skyworth SK-G7220).
+GDM2 already has a child for each, but refuses to run with both enabled.
+
+When both are enabled and the board dts names an MTD partition with
+"alphawrt,wan-flag-mtd", a flag at the start of its last 128 KiB block
+("wan=ethernet") selects the Ethernet child; anything else selects GPON.
+The optional wan-path GPIO of the Ethernet child follows the same choice,
+since U-Boot sets the switch from its own env. The xPON PHY stays off on
+an Ethernet boot and the PON PCS on a GPON boot: they share the resets.
+
+Boards without the property are unchanged.
+---
+ drivers/net/ethernet/airoha/airoha_eth.c   | 58 ++++++++++++++++++++++
+ drivers/net/pcs/airoha/pcs-airoha-common.c | 11 ++++
+ drivers/phy/xpon/airoha/core.c             |  9 ++++
+ include/linux/soc/airoha/alphawrt_wan.h    | 49 ++++++++++++++++++
+ 4 files changed, 127 insertions(+)
+ create mode 100644 include/linux/soc/airoha/alphawrt_wan.h
+
+diff --git a/drivers/net/ethernet/airoha/airoha_eth.c b/drivers/net/ethernet/airoha/airoha_eth.c
+index 529f3e85d..4179e22ac 100644
+--- a/drivers/net/ethernet/airoha/airoha_eth.c
++++ b/drivers/net/ethernet/airoha/airoha_eth.c
+@@ -30,6 +30,8 @@
+ #include <linux/of_net.h>
+ #include <linux/of_reserved_mem.h>
+ #include <linux/pcs/pcs.h>
++#include <linux/gpio/consumer.h>
++#include <linux/soc/airoha/alphawrt_wan.h>
+ #include <linux/platform_device.h>
+ #include <linux/phylink.h>
+ #include <linux/printk.h>
+@@ -8944,6 +8946,56 @@ static int airoha_alloc_gdm_device(struct airoha_eth *eth,
+ 	return airoha_setup_phylink(netdev);
+ }
+ 
++/*
++ * GDM2 with both its GPON and its Ethernet child enabled: the board carries
++ * one or the other on the PON SerDes, chosen at boot by a flag on flash. A
++ * switch on the board routes the lanes; U-Boot sets it from its own env, so
++ * drive the optional wan-path GPIO of the Ethernet child to match.
++ */
++static int airoha_gdm2_pick_wan(struct airoha_eth *eth,
++				struct airoha_gdm_port *port, int nbq,
++				struct device_node *np)
++{
++	struct device_node *node, *pon = NULL, *ether = NULL;
++	struct gpio_desc *path;
++	int wan, err;
++
++	for_each_available_child_of_node(np, node) {
++		if (!pon && (of_device_is_compatible(node, "airoha,eth-pon") ||
++			     airoha_xpon_node_match(node)))
++			pon = of_node_get(node);
++		else if (!ether && of_device_is_compatible(node, "airoha,eth-port"))
++			ether = of_node_get(node);
++	}
++
++	err = -ENODEV;
++	if (!pon || !ether)
++		goto out;
++
++	wan = alphawrt_wan_is_ethernet();
++	if (wan < 0) {
++		err = wan;
++		goto out;
++	}
++
++	path = devm_fwnode_gpiod_get(eth->dev, of_fwnode_handle(ether), "wan-path",
++				     wan ? GPIOD_OUT_HIGH : GPIOD_OUT_LOW, "wan-path");
++	if (IS_ERR(path) && PTR_ERR(path) != -ENOENT) {
++		err = PTR_ERR(path);
++		goto out;
++	}
++
++	dev_info(eth->dev, "gdm2: %s WAN on the PON SerDes\n",
++		 wan ? "Ethernet" : "GPON");
++	err = airoha_alloc_gdm_device(eth, port, nbq, wan ? ether : pon,
++				      wan ? AIROHA_GDM_FRONTEND_ETHERNET :
++					    AIROHA_GDM_FRONTEND_PON);
++out:
++	of_node_put(pon);
++	of_node_put(ether);
++	return err;
++}
++
+ static int airoha_alloc_gdm_port(struct airoha_eth *eth,
+ 				 struct device_node *np)
+ {
+@@ -9003,6 +9055,12 @@ static int airoha_alloc_gdm_port(struct airoha_eth *eth,
+ 				enableds++;
+ 		}
+ 
++		if (enableds == 2) {
++			err = airoha_gdm2_pick_wan(eth, port, nbq, np);
++			if (err != -ENODEV)
++				return err;
++		}
++
+ 		if (enableds >= 2) {
+ 			dev_err(eth->dev, "more than one node enabled in gdm2 (enableds %d)\n",
+ 				enableds);
+diff --git a/drivers/net/pcs/airoha/pcs-airoha-common.c b/drivers/net/pcs/airoha/pcs-airoha-common.c
+index f6363d057..7992c7a3d 100644
+--- a/drivers/net/pcs/airoha/pcs-airoha-common.c
++++ b/drivers/net/pcs/airoha/pcs-airoha-common.c
+@@ -15,6 +15,8 @@
+ #include <linux/regmap.h>
+ #include <linux/reset.h>
+ 
++#include <linux/soc/airoha/alphawrt_wan.h>
++
+ #include "pcs-airoha.h"
+ 
+ static void airoha_pcs_setup_scu_eth(struct airoha_pcs_priv *priv,
+@@ -1240,6 +1242,15 @@ static int airoha_pcs_probe(struct platform_device *pdev)
+ 
+ 	data = of_device_get_match_data(dev);
+ 
++	/* xPON owns the PON SerDes resets unless this boot is Ethernet WAN */
++	if (data->port_type == AIROHA_PCS_PON) {
++		ret = alphawrt_wan_is_ethernet();
++		if (ret == 0)
++			return -ENODEV;
++		if (ret == -EPROBE_DEFER)
++			return ret;
++	}
++
+ 	priv = devm_kzalloc(dev, sizeof(*priv), GFP_KERNEL);
+ 	if (!priv)
+ 		return -ENOMEM;
+diff --git a/drivers/phy/xpon/airoha/core.c b/drivers/phy/xpon/airoha/core.c
+index b80eb417b..c922ec3d3 100644
+--- a/drivers/phy/xpon/airoha/core.c
++++ b/drivers/phy/xpon/airoha/core.c
+@@ -17,6 +17,8 @@
+ #include <linux/unaligned.h>
+ #include <linux/workqueue.h>
+ 
++#include <linux/soc/airoha/alphawrt_wan.h>
++
+ #include "xpon.h"
+ 
+ const struct xpon_link_mode airoha_xpon_phy_1g_modes[] = {
+@@ -745,6 +747,13 @@ int airoha_xpon_phy_probe(struct platform_device *pdev)
+ 	if (!soc)
+ 		return -ENODEV;
+ 
++	/* The PON SerDes carries Ethernet WAN on this boot: the PCS owns it */
++	ret = alphawrt_wan_is_ethernet();
++	if (ret == 1)
++		return -ENODEV;
++	if (ret == -EPROBE_DEFER)
++		return ret;
++
+ 	priv = devm_kzalloc(dev, sizeof(*priv), GFP_KERNEL);
+ 	if (!priv)
+ 		return -ENOMEM;
+diff --git a/include/linux/soc/airoha/alphawrt_wan.h b/include/linux/soc/airoha/alphawrt_wan.h
+new file mode 100644
+index 000000000..a93012e67
+--- /dev/null
++++ b/include/linux/soc/airoha/alphawrt_wan.h
+@@ -0,0 +1,49 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * Boards whose PON SerDes carries either GPON or an Ethernet WAN PHY pick one
++ * at boot from a flag on flash. The board dts names the MTD partition with
++ * "alphawrt,wan-flag-mtd"; its last 128 KiB block starts with "wan=ethernet"
++ * for Ethernet WAN, anything else means GPON (alphawrt-wan-mode writes it).
++ */
++#ifndef ALPHAWRT_WAN_H
++#define ALPHAWRT_WAN_H
++
++#include <linux/err.h>
++#include <linux/mtd/mtd.h>
++#include <linux/of.h>
++#include <linux/string.h>
++
++#define ALPHAWRT_WAN_OFFSET	0x1e0000
++#define ALPHAWRT_WAN_ETHERNET	"wan=ethernet"
++
++/* 1: Ethernet WAN, 0: GPON, -ENODEV: no such switch on this board */
++static inline int alphawrt_wan_is_ethernet(void)
++{
++	char buf[sizeof(ALPHAWRT_WAN_ETHERNET) - 1];
++	struct device_node *np;
++	struct mtd_info *mtd;
++	const char *name;
++	size_t retlen = 0;
++	int err;
++
++	np = of_find_node_with_property(NULL, "alphawrt,wan-flag-mtd");
++	if (!np)
++		return -ENODEV;
++	err = of_property_read_string(np, "alphawrt,wan-flag-mtd", &name);
++	of_node_put(np);
++	if (err)
++		return -ENODEV;
++
++	mtd = get_mtd_device_nm(name);
++	if (IS_ERR(mtd))
++		return -EPROBE_DEFER;
++
++	err = mtd_read(mtd, ALPHAWRT_WAN_OFFSET, sizeof(buf), &retlen, buf);
++	put_mtd_device(mtd);
++	if ((err && !mtd_is_bitflip(err)) || retlen != sizeof(buf))
++		return 0;
++
++	return !memcmp(buf, ALPHAWRT_WAN_ETHERNET, sizeof(buf));
++}
++
++#endif
+-- 
+2.53.0
+
