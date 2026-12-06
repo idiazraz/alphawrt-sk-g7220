@@ -38,6 +38,7 @@ How this file is kept:
 - **Quick Setup is now one page.** After the first-time setup, Quick Setup shows every setting together with one Save, instead of walking through screen by screen. It no longer asks for a password: first-time setup asks only while the box has none.
 
 ### Fixed
+- **LAN1 and the Ethernet WAN port work on the new base.** A newer driver for the four 1G LAN ports kept the 2.5G chip behind LAN1 and the Ethernet WAN port from starting. The 1G ports use the same plain driver as before again.
 - **Fibre on the new base: some lines dropped the connection a moment after it came up.** When the provider's equipment asked about a China Telecom style login (LOID) the box doesn't use, the box wrongly said yes, so the provider checked an empty LOID and cut the line, again every minute. The box now answers truthfully, as the older firmware did. If your provider does give you a LOID, enter it in the xPON settings.
 - **LAN1 and the Ethernet WAN port come back when their 2.5G chip fails to start.** On the newer base, the chip behind LAN1 or the Ethernet WAN port sometimes did not start at boot, or after the port was unplugged and replugged, and the port stayed dead until a reboot. The box now resets the chip and loads it again (up to three tries).
 - **Fibre on the new base: the box never sent its serial number and password.** The fibre agent crashed as it started (a lookup table went missing upstream), so the provider's equipment never let the line in. Fixed.
