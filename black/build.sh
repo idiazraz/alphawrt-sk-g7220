@@ -48,6 +48,10 @@ git -C airoha-kernel checkout -q -f -B alphawrt-black "$KBASE"
 (cd airoha-kernel && $GIT_AM "$ALPHAWRT"/kernel-patches/*.patch "$HERE"/kernel-patches/*.patch)
 KREF=$(git -C airoha-kernel rev-parse HEAD)
 
+# test images only: NO_GE_SOC=1 leaves the internal GPHYs on the Generic PHY
+# driver, as on the 6.18.55 image (A/B for the EN8811H MCU fault, issue 0044)
+[ "${NO_GE_SOC:-0}" = 1 ] && sed -i 's/^CONFIG_AIROHA_GE_SOC_PHY=y/# CONFIG_AIROHA_GE_SOC_PHY is not set/' target/linux/airoha/config-6.18
+
 B=target/linux/airoha/an7581/base-files
 cp "$HERE/en7581-skyworth-sk-g7220.dts" target/linux/airoha/dts/
 mkdir -p target/linux/airoha/base-files/lib/preinit "$B/etc/board.d" "$B/sbin" "$B/usr/sbin" \

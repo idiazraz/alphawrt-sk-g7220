@@ -35,6 +35,19 @@ collect() { # delay
 			mdio mt7530-0 phy $a 2>&1
 			mdio mt7530-0 mmd-c22 $a:0x1e raw 0x8009 2>&1
 		done
+		echo "### clk_summary"; cat /sys/kernel/debug/clk/clk_summary 2>&1
+		# EN8811H internal bus (page 4): HWTRAP1 (CKO strap), CLK_CGM (CKO gate),
+		# FW_VERSION. Not atomic against the kernel's polling; page 0 restored.
+		for a in 0xe 0xf; do
+			echo "### EN8811H $a pbus: HWTRAP1 0xcf914, CLK_CGM 0xcf958, FW_VERSION 0x3b3c"
+			mdio mt7530-0 phy $a raw 0x1f 0x4 && mdio mt7530-0 phy $a raw 0x10 0x0
+			for r in "0xc 0xf914" "0xc 0xf958" "0x0 0x3b3c"; do
+				set -- $r
+				mdio mt7530-0 phy $a raw 0x15 $1; mdio mt7530-0 phy $a raw 0x16 $2
+				echo "$1$2: $(mdio mt7530-0 phy $a raw 0x17) $(mdio mt7530-0 phy $a raw 0x18)"
+			done
+			mdio mt7530-0 phy $a raw 0x1f 0x0
+		done 2>&1
 		for a in 0xe 0xf; do
 			echo "### mdio mt7530-0 phy $a regs 0-31"
 			for r in $(seq 0 31); do printf '%2d %s\n' $r "$(mdio mt7530-0 phy $a raw $r 2>&1)"; done

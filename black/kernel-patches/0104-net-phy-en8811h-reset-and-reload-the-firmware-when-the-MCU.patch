@@ -1,0 +1,79 @@
+From b076e9e60147b967d64bf19d704ac83111ec1563 Mon Sep 17 00:00:00 2001
+From: idiazraz <100824525+idiazraz@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 10:11:41 +0000
+Subject: [PATCH] net: phy: en8811h: reset and reload the firmware when the MCU
+ stays down
+
+On the SK-G7220 Black the EN8811H MCU sometimes does not report ready
+after the firmware load at probe (WAN PHY) or after the MCU restart in
+config_init (LAN1 PHY, after a link down/up). The PHY was then lost
+until the next boot.
+
+When the MCU does not come up, pulse the PHY reset (a no-op where the
+board wires none) and load the firmware again, up to three times,
+both at probe and in config_init.
+---
+ drivers/net/phy/airoha/en8811h.c | 26 ++++++++++++++++++++++++++
+ 1 file changed, 26 insertions(+)
+
+diff --git a/drivers/net/phy/airoha/en8811h.c b/drivers/net/phy/airoha/en8811h.c
+index 68cd53da0..8bb99269d 100644
+--- a/drivers/net/phy/airoha/en8811h.c
++++ b/drivers/net/phy/airoha/en8811h.c
+@@ -128,6 +128,7 @@
+ #define   EN8811H_FW_CTRL_1_FINISH		0x1
+ #define EN8811H_FW_CTRL_2		0x800000
+ #define EN8811H_FW_CTRL_2_LOADING		BIT(11)
++#define EN8811H_FW_TRIES		3
+ 
+ /* Led definitions */
+ #define EN8811H_LED_COUNT	3
+@@ -541,6 +542,27 @@ static int en8811h_restart_mcu(struct phy_device *phydev)
+ 	return en8811h_wait_mcu_ready(phydev);
+ }
+ 
++/* The MCU sometimes does not come up after a firmware load or a restart
++ * (seen on the SK-G7220 Black, both PHYs). Pulse the PHY reset, where the
++ * board wires one, and load the firmware again before giving up.
++ */
++static int en8811h_reload_firmware(struct phy_device *phydev)
++{
++	int ret = -ENODEV, i;
++
++	for (i = 1; i <= EN8811H_FW_TRIES; i++) {
++		phydev_warn(phydev, "MCU not up, reset and firmware reload %d/%d\n",
++			    i, EN8811H_FW_TRIES);
++		phy_device_reset(phydev, 1);
++		phy_device_reset(phydev, 0);
++		ret = en8811h_load_firmware(phydev);
++		if (ret != -ENODEV)
++			break;
++	}
++
++	return ret;
++}
++
+ static int air_hw_led_on_set(struct phy_device *phydev, u8 index, bool on)
+ {
+ 	struct en8811h_priv *priv = phydev->priv;
+@@ -931,6 +953,8 @@ static int en8811h_probe(struct phy_device *phydev)
+ 	phydev->priv = priv;
+ 
+ 	ret = en8811h_load_firmware(phydev);
++	if (ret == -ENODEV)
++		ret = en8811h_reload_firmware(phydev);
+ 	if (ret < 0)
+ 		return ret;
+ 
+@@ -1004,6 +1028,8 @@ static int en8811h_config_init(struct phy_device *phydev)
+ 	/* If restart happened in .probe(), no need to restart now */
+ 	if (priv->mcu_needs_restart) {
+ 		ret = en8811h_restart_mcu(phydev);
++		if (ret == -ENODEV)
++			ret = en8811h_reload_firmware(phydev);
+ 		if (ret < 0)
+ 			return ret;
+ 	} else {
+-- 
+2.53.0
+
