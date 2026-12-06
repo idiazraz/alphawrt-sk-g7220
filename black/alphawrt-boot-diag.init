@@ -1,0 +1,42 @@
+#!/bin/sh /etc/rc.common
+# Test images: 150 s after boot, save the state LAN1, the WAN PHY and the fibre
+# depend on into /root/boot-diag/ (last 3 boots). Local only: the kernel log
+# holds per-unit data, so the files are root-only.
+START=99
+
+collect() {
+	sleep 150
+	d=/root/boot-diag
+	mkdir -p $d && chmod 700 $d
+	ls -1t $d/*.txt 2>/dev/null | tail -n +3 | xargs rm -f
+	f=$d/$(date +%Y%m%d-%H%M%S).txt
+	(
+		umask 077
+		for c in "uname -a" "uptime" "ip -br link" "ip -br addr" "ethtool lan1" "ethtool -S lan1" \
+			"cat /sys/kernel/debug/gpio" \
+			"cat /sys/kernel/debug/pinctrl/*/pinmux-pins" \
+			"ls -l /sys/bus/mdio_bus/devices/" \
+			"cat /sys/bus/mdio_bus/devices/*/phy_id" \
+			"ls /sys/bus/platform/drivers/*/ " \
+			"cat /sys/kernel/debug/devices_deferred" \
+			"cat /sys/class/xpon/xpon0/ploam_state" \
+			"ifstatus wan" \
+			"mdio"; do
+			echo "### $c"; sh -c "$c" 2>&1; echo
+		done
+		for a in 0xe 0xf; do
+			echo "### mdio mt7530-0 phy $a (status) and EN8811H FW status (MMD 0x1e reg 0x8009, ready = 0x02)"
+			mdio mt7530-0 phy $a 2>&1
+			mdio mt7530-0 mmd-c22 $a:0x1e raw 0x8009 2>&1
+		done
+		for a in 0xe 0xf; do
+			echo "### mdio mt7530-0 phy $a regs 0-31"
+			for r in $(seq 0 31); do printf '%2d %s\n' $r "$(mdio mt7530-0 phy $a raw $r 2>&1)"; done
+		done
+		echo "### dmesg"; dmesg
+	) > $f 2>&1
+}
+
+start() {
+	collect &
+}

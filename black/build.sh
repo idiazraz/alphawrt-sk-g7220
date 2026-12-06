@@ -56,6 +56,8 @@ cp "$HERE/01_leds" "$HERE/02_network" "$B/etc/board.d/"
 cp "$HERE/alphawrt-wan-mode" "$B/sbin/"
 cp "$HERE/alphawrt-pon-watchdog" "$B/usr/sbin/"
 cp "$HERE/alphawrt-pon-watchdog.init" "$B/etc/init.d/alphawrt-pon-watchdog"
+# test images only: DIAG=1 adds the boot-time diagnostics collector
+[ "${DIAG:-0}" = 1 ] && cp "$HERE/alphawrt-boot-diag.init" "$B/etc/init.d/alphawrt-boot-diag" || rm -f "$B/etc/init.d/alphawrt-boot-diag"
 cp "$HERE/93_alphawrt_flow_offload" "$B/etc/uci-defaults/"
 cp "$HERE/packet-steering.sh" "$B/usr/libexec/platform/"
 
@@ -69,6 +71,7 @@ cp "$ALPHAWRT/config/feeds.conf" feeds.conf
 mkdir -p feeds/packages/libs/giflib/patches
 cp "$HERE/giflib-990-target-is-linux.patch" feeds/packages/libs/giflib/patches/
 cp "$HERE/config.seed" .config
+[ "${DIAG:-0}" = 1 ] && echo CONFIG_PACKAGE_mdio-tools=y >> .config
 printf 'CONFIG_DEVEL=y\nCONFIG_KERNEL_GIT_CLONE_URI="../../airoha-kernel"\nCONFIG_KERNEL_GIT_REF="%s"\n' "$KREF" >> .config
 if [ "$(uname)" = Darwin ]; then
 	grep -q -- '-liconv' feeds/packages/libs/glib2/Makefile ||
