@@ -27,7 +27,8 @@ SHARED="0008-bridger-report-refused-flow-offload-adds.patch
 0009-bridger-retry-refused-hardware-offload-adds.patch
 0011-build-keep-ccache-from-rewriting-paths-into-binaries.patch
 0014-dnsmasq-keep-respawning-after-restarts.patch
-0018-kernel-netfilter-add-kmod-nft-synproxy.patch"
+0018-kernel-netfilter-add-kmod-nft-synproxy.patch
+0019-xpon-agent-declare-olt_profile_names-again.patch"
 
 [ -d "$TREE/.git" ] || git clone "$FORK" "$TREE"
 cd "$TREE"
