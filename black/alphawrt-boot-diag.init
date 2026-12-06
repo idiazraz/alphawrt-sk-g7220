@@ -35,6 +35,17 @@ collect() { # delay
 			mdio mt7530-0 phy $a 2>&1
 			mdio mt7530-0 mmd-c22 $a:0x1e raw 0x8009 2>&1
 		done
+		# xPON identity: where each value came from and its length, never the value.
+		# Source: 1 default, 2 device tree, 3 nvmem, 4 driver, 5 netlink (agent), 6 sysfs.
+		echo "### xPON identity sources (key 2 serial, 3 vendor, 4 password, 5 reg-id, 6 loid, 7 loid-pw)"
+		ucode -e 'import * as x from "xpon"; for (let d in x.devices() || []) for (let i in x.config_list(d.dev_id) || []) if (i.key >= 2 && i.key <= 7) printf("dev %d key %d source %d len %d\n", d.dev_id, i.key, i.source, length(`${i.value ?? ""}`));' 2>&1
+		for p in /sys/class/xpon/*/password; do
+			k=$(cat "$p" 2>/dev/null | sha256sum | cut -c1-64)
+			u=$(uci -q get xpon.main.password | sha256sum | cut -c1-64)
+			[ "$k" = "$u" ] && echo "$p: kernel password = uci password (match)" || echo "$p: kernel password != uci password (MISMATCH)"
+		done
+		echo "### xPON agent / identity log lines"
+		logread | grep -i 'xpon\|identity' | grep -iv 'GPON state\|activation diag\|preamble\|overhead' | sed -E 's/(password|loid)[=: ]+[^ ,)]+/\1=<r>/Ig' | tail -40
 		echo "### clk_summary"; cat /sys/kernel/debug/clk/clk_summary 2>&1
 		# EN8811H internal bus (page 4): HWTRAP1 (CKO strap), CLK_CGM (CKO gate),
 		# FW_VERSION. Not atomic against the kernel's polling; page 0 restored.
