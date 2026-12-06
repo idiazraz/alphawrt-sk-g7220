@@ -113,6 +113,8 @@
 };
 
 &npu {
+	/* The NPU driver reads the SCU (chip ID, L2C size) through this */
+	airoha,scu = <&scuclk>;
 	status = "okay";
 };
 
