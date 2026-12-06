@@ -1,0 +1,26 @@
+#!/bin/sh
+# Last-resort recovery for the fibre (issue 0030): after a short loss of signal
+# the OLT can keep rejecting the box for hours, and only a cold boot got it back.
+# If the fibre has light but hasn't been in O5 for 10 minutes, reboot.
+# Skipped on the 2.5G WAN, in the first hour after boot, and with no light.
+# Note: one reboot per hour at most (the uptime check); it can't loop faster.
+LIMIT=10	# minutes out of O5 with light before a reboot
+RX_MIN=2	# µW; below this the fibre is unplugged or dark, and a reboot won't help
+H=/sys/class/hwmon/hwmon0
+[ "$(/sbin/alphawrt-wan-mode)" = fibre ] || exit 0
+bad=0
+while sleep 60; do
+	st=$(omcictl status 2>/dev/null | sed -n 's/^state: //p')
+	rx=$(cat $H/power2_input 2>/dev/null)
+	up=$(cut -d. -f1 /proc/uptime)
+	case "$st" in
+	O5*|5|"") bad=0; continue ;;	# "": omcictl not answering, nothing to judge
+	esac
+	[ "${rx:-0}" -ge $RX_MIN ] && [ "$up" -ge 3600 ] && bad=$((bad + 1)) || bad=0
+	if [ $bad -ge $LIMIT ]; then
+		logger -p daemon.crit -t pon-watchdog "fibre out of service for $LIMIT min with light (state ${st:-?}, rx ${rx}uW): rebooting"
+		sync
+		reboot
+		exit 0
+	fi
+done
