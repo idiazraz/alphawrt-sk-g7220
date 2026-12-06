@@ -72,6 +72,8 @@ mkdir -p feeds/packages/libs/giflib/patches
 cp "$HERE/giflib-990-target-is-linux.patch" feeds/packages/libs/giflib/patches/
 cp "$HERE/config.seed" .config
 [ "${DIAG:-0}" = 1 ] && echo CONFIG_PACKAGE_mdio-tools=y >> .config
+# test images only: NO_NPU=1 leaves the NPU firmware out (the NPU never starts)
+[ "${NO_NPU:-0}" = 1 ] && echo "# CONFIG_PACKAGE_airoha-an7581-npu-firmware is not set" >> .config
 printf 'CONFIG_DEVEL=y\nCONFIG_KERNEL_GIT_CLONE_URI="../../airoha-kernel"\nCONFIG_KERNEL_GIT_REF="%s"\n' "$KREF" >> .config
 if [ "$(uname)" = Darwin ]; then
 	grep -q -- '-liconv' feeds/packages/libs/glib2/Makefile ||

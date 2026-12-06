@@ -4,12 +4,12 @@
 # holds per-unit data, so the files are root-only.
 START=99
 
-collect() {
-	sleep 150
+collect() { # delay
+	sleep $1
 	d=/root/boot-diag
 	mkdir -p $d && chmod 700 $d
-	ls -1t $d/*.txt 2>/dev/null | tail -n +3 | xargs rm -f
-	f=$d/$(date +%Y%m%d-%H%M%S).txt
+	ls -1t $d/*.txt 2>/dev/null | tail -n +10 | xargs rm -f
+	f=$d/$(cut -d. -f1 /proc/uptime)s-$(date +%H%M%S).txt
 	(
 		umask 077
 		for c in "uname -a" "uptime" "ip -br link" "ip -br addr" "ethtool lan1" "ethtool -S lan1" \
@@ -21,6 +21,12 @@ collect() {
 			"cat /sys/kernel/debug/devices_deferred" \
 			"cat /sys/class/xpon/xpon0/ploam_state" \
 			"ifstatus wan" \
+			"ubus list" \
+			"timeout 10 ubus call xpon.agent status" \
+			"ps w" \
+			"cat /proc/\$(pidof rpcd)/wchan; echo; cat /proc/\$(pidof rpcd)/stack" \
+			"ls -la /sys/kernel/debug/airoha_npu/ /sys/kernel/debug/airoha_npu/*/" \
+			"logread" \
 			"mdio"; do
 			echo "### $c"; sh -c "$c" 2>&1; echo
 		done
@@ -38,5 +44,15 @@ collect() {
 }
 
 start() {
-	collect &
+	# early, before the self-resets seen at ~2.5 min, then once more
+	collect 60 &
+	collect 100 &
+	collect 180 &
+	# fibre: if the agent never registered, apply the UCI config by hand
+	# (shows the agent's error, and whether a set serial lets the line range)
+	(sleep 85; ubus list xpon.agent >/dev/null 2>&1 ||
+		timeout 60 ucode -e 'import * as uloop from "uloop"; uloop.init(); include("/usr/share/rpcd/ucode/xpon.agent"); print("agent script ran to the end\n");' 2>&1 |
+			logger -t boot-diag-xpon-apply) &
+	# LAN1: netifd gives up after one failed PHY attach; retry it
+	(sleep 75; ip link set lan1 down; ip link set lan1 up) &
 }
