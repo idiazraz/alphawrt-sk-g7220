@@ -40,7 +40,7 @@ index 6d333134fb..edce1ad296 100644
 +  DEVICE_VARIANT := Black (AlphaWRT layout)
 +  DEVICE_DTS := en7581-skyworth-sk-g7220
 +  DEVICE_PACKAGES := kmod-gpio-button-hotplug kmod-leds-gpio kmod-pwm-airoha kmod-phy-airoha-en8811h airoha-en8811h-firmware \
-+	kmod-usb3 airoha-an7581-npu-firmware kmod-mt7996e kmod-mt7992-firmware wpad-mbedtls
++	kmod-usb3 airoha-en7581-npu-firmware kmod-mt7996e kmod-mt7992-firmware wpad-mbedtls
 +  IMAGES :=
 +endef
 +TARGET_DEVICES += skyworth_sk-g7220-black
