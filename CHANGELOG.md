@@ -40,6 +40,7 @@ How this file is kept:
 - **Quick Setup is now one page.** After the first-time setup, Quick Setup shows every setting together with one Save, instead of walking through screen by screen. It no longer asks for a password: first-time setup asks only while the box has none.
 
 ### Fixed
+- **SSH and the web page sometimes broke on the new base (SK-G7220).** Now and then the router put 16 stray bytes at the start of its replies on the LAN ports, so SSH refused to connect and pages failed to load until it cleared. The send path that caused it is off on this chip; the system splits large sends itself instead. Test build.
 - **Fibre on the new base: the box tells the OLT its real identity.** When the OLT asked over OMCI, the box answered with placeholder values (vendor AIRH, model XPON-ONU, a random serial) instead of the ones in its fibre settings, because those were only applied after the answers were built. A Huawei OLT saw two different serials, failed the login and dropped the fibre a moment after it connected, over and over. Test build.
 - **Home, Fibre and Quick Setup said "No light from the fibre" on the new base even with a good signal.** The pages still asked the old fibre service for the light level and line state. They now read the fibre status from the new one, and so does the LuCI status page (shared AlphaWRT pages).
 - **LAN1 and the Ethernet WAN port work on the new base.** A newer driver for the four 1G LAN ports kept the 2.5G chip behind LAN1 and the Ethernet WAN port from starting. The 1G ports use the same plain driver as before again.
