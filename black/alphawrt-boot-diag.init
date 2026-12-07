@@ -63,6 +63,10 @@ collect() { # delay
 }
 
 start() {
+	# PLOAM, OMCI and GPON MAC debug lines on from boot, before the fibre comes up
+	c=/sys/kernel/debug/dynamic_debug/control
+	[ -w $c ] && for f in net/xpon/ploam/fsm.c net/xpon/omci/core.c net/xpon/omci/mib.c \
+		drivers/net/ethernet/airoha/airoha_xpon.c; do echo "file $f +p" > $c; done 2>/dev/null
 	# early, before the self-resets seen at ~2.5 min, then once more
 	collect 60 &
 	collect 100 &
