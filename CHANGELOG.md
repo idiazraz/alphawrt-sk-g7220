@@ -40,6 +40,7 @@ How this file is kept:
 - **Quick Setup is now one page.** After the first-time setup, Quick Setup shows every setting together with one Save, instead of walking through screen by screen. It no longer asks for a password: first-time setup asks only while the box has none.
 
 ### Fixed
+- **Fibre on the new base works with Huawei OLTs that check the box's model.** The box padded its equipment ID with spaces, which a Nokia OLT expects. A Huawei OLT read that as a different model, failed the login and dropped the fibre a moment after it connected, over and over. The box now pads with blanks as the old base did, and with spaces only once it knows the OLT is Nokia. Test build.
 - **Home, Fibre and Quick Setup said "No light from the fibre" on the new base even with a good signal.** The pages still asked the old fibre service for the light level and line state. They now read the fibre status from the new one, and so does the LuCI status page (shared AlphaWRT pages).
 - **LAN1 and the Ethernet WAN port work on the new base.** A newer driver for the four 1G LAN ports kept the 2.5G chip behind LAN1 and the Ethernet WAN port from starting. The 1G ports use the same plain driver as before again.
 - **Fibre on the new base: the box no longer claims China Telecom style login (LOID) support it doesn't have.** When the provider's equipment asks, it now answers like the older firmware did, as a box without that feature, instead of claiming the feature with no LOID set. If your provider does give you a LOID, enter it in the xPON settings.
