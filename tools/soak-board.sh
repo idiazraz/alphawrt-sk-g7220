@@ -11,7 +11,7 @@ echo "$(date '+%F_%T') $(cut -d' ' -f1 /proc/uptime) $(cut -d' ' -f1 /proc/loada
 # Kernel events since the last run. A new boot id starts again from the top.
 b=$(cat /proc/sys/kernel/random/boot_id); l=0; [ "$(cat $D/.boot 2>/dev/null)" = "$b" ] && l=$(cat $D/.seen 2>/dev/null)
 [ "$l" = 0 ] && echo "=== boot $(date '+%F_%T') uptime $(cut -d' ' -f1 /proc/uptime)" >> $E
-dmesg | awk -v l="${l:-0}" '{t=$2; if ($1=="[") {sub(/\]/,"",t)} else {t=$1; gsub(/[\[\]]/,"",t)}} t+0>l+0' | grep -E 'GPON (state|O5|TO1|digital|netdev)|Deactivate|Disable|LOS|LOF|MIB reset|Oops|panic|Call trace|WARNING|FE interrupt|hung|timeout|airoha-eth .*(Link|error)' | sed -E 's/development serial [0-9a-f]+/development serial XXXX/; s/([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}/xx:xx/g' | cut -c1-140 >> $E
+dmesg | awk -v l="${l:-0}" '{t=$2; if ($1=="[") {sub(/\]/,"",t)} else {t=$1; gsub(/[\[\]]/,"",t)}} t+0>l+0' | grep -E 'GPON (state|O5|TO1|digital|netdev)|Deactivate|Disable|LOS|LOF|MIB reset|Oops|panic|Call trace|WARNING|FE interrupt|hung|timeout|Timeout for initializing|full reset failed|Hardware restart|airoha-eth .*(Link|error)' | sed -E 's/development serial [0-9a-f]+/development serial XXXX/; s/([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}/xx:xx/g' | cut -c1-140 >> $E
 echo "$b" > $D/.boot; dmesg | tail -1 | sed -E 's/^\[ *([0-9.]+)\].*/\1/' > $D/.seen
 # Stop either file growing past 2 MiB.
 for x in $S $E; do [ "$(wc -c < $x)" -gt 2097152 ] && tail -n 5000 $x > $x.new && mv $x.new $x; done

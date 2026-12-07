@@ -1,24 +1,66 @@
 #!/bin/sh
-# Last-resort recovery for the fibre (issue 0030): after a short loss of signal
-# the OLT can keep rejecting the box for hours, and only a cold boot got it back.
-# If the fibre has light but hasn't been in O5 for 10 minutes, reboot.
-# Skipped on the 2.5G WAN, in the first hour after boot, and with no light.
-# Note: one reboot per hour at most (the uptime check); it can't loop faster.
+# Last-resort recovery, checked every minute.
+# - Fibre (issue 0030): after a short loss of signal the OLT can keep rejecting
+#   the box for hours, and only a cold boot got it back. If the fibre has light
+#   but hasn't been in O5 for 10 minutes, reboot. Skipped on the 2.5G WAN, in the
+#   first hour after boot, and with no light.
+# - Wi-Fi reset loop (issue 0046): "chip full reset failed" from mt7996e means the
+#   Wi-Fi chip didn't come back. mac80211 then retries every ~43 s holding the
+#   network lock, which hangs netifd and drops the WAN.
+# - netifd hung (issue 0046): its ubus calls time out 3 minutes running.
+# The last two save dmesg + logread to /root/hang-*.txt (newest 3 kept) and reboot
+# through sysrq, since a normal reboot waits on the hung netifd.
+# Note: one reboot per hour at most for each kind (uptime check for the fibre, a
+# stamp on flash for the others), so it can't loop faster.
+# DRYRUN=1 logs instead of rebooting; INTERVAL sets the check period (tests only).
 LIMIT=10	# minutes out of O5 with light before a reboot
 RX_MIN=2	# µW; below this the fibre is unplugged or dark, and a reboot won't help
+HANG_LIMIT=3	# minutes of netifd timeouts before a reboot
+STAMP=/etc/alphawrt-watchdog.last
 H=/sys/class/hwmon/hwmon0
-[ "$(/sbin/alphawrt-wan-mode)" = fibre ] || exit 0
-bad=0
-while sleep 60; do
+fibre=0; [ "$(/sbin/alphawrt-wan-mode 2>/dev/null)" = fibre ] && fibre=1
+
+last_wifi_fail() { dmesg | grep 'chip full reset failed' | tail -1 | sed -E 's/^\[ *([0-9.]+)\].*/\1/'; }
+
+force_reboot() {
+	now=$(date +%s); last=$(cat $STAMP 2>/dev/null || echo 0)
+	[ "$now" -ge "$last" ] && [ $((now - last)) -lt 3600 ] && return
+	logger -p daemon.crit -t pon-watchdog "$1: rebooting"
+	[ -n "$DRYRUN" ] && return
+	echo "$now" > $STAMP
+	f=/root/hang-$(date +%Y%m%d-%H%M%S).txt
+	{ echo "# $1"; dmesg; echo "# logread"; timeout 10 logread; } > "$f" 2>&1
+	ls -t /root/hang-*.txt | tail -n +4 | xargs rm -f
+	timeout 20 sync
+	echo b > /proc/sysrq-trigger
+}
+
+seen=$(last_wifi_fail); hang=0; bad=0
+while sleep "${INTERVAL:-60}"; do
+	up=$(cut -d. -f1 /proc/uptime)
+	w=$(last_wifi_fail)
+	if [ -n "$w" ] && [ "$w" != "$seen" ]; then
+		seen=$w
+		force_reboot "Wi-Fi chip reset failed (mt7996e)"
+	fi
+	# ubus exit 7 is its own timeout; >= 124 means timeout(1) had to kill it.
+	timeout 15 ubus -t 10 call network.interface dump >/dev/null 2>&1; rc=$?
+	if [ "$up" -ge 300 ] && { [ $rc = 7 ] || [ $rc -ge 124 ]; }; then hang=$((hang + 1)); else hang=0; fi
+	if [ $hang -ge $HANG_LIMIT ]; then
+		hang=0
+		force_reboot "netifd not answering for $HANG_LIMIT min"
+	fi
+
+	[ $fibre = 1 ] || continue
 	st=$(omcictl status 2>/dev/null | sed -n 's/^state: //p')
 	rx=$(cat $H/power2_input 2>/dev/null)
-	up=$(cut -d. -f1 /proc/uptime)
 	case "$st" in
 	O5*|5|"") bad=0; continue ;;	# "": omcictl not answering, nothing to judge
 	esac
 	[ "${rx:-0}" -ge $RX_MIN ] && [ "$up" -ge 3600 ] && bad=$((bad + 1)) || bad=0
 	if [ $bad -ge $LIMIT ]; then
 		logger -p daemon.crit -t pon-watchdog "fibre out of service for $LIMIT min with light (state ${st:-?}, rx ${rx}uW): rebooting"
+		[ -n "$DRYRUN" ] && { bad=0; continue; }
 		sync
 		reboot
 		exit 0
