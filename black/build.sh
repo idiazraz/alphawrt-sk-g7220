@@ -79,6 +79,12 @@ mkdir -p feeds/packages/libs/giflib/patches
 cp "$HERE/giflib-990-target-is-linux.patch" feeds/packages/libs/giflib/patches/
 cp "$HERE/config.seed" .config
 [ "${DIAG:-0}" = 1 ] && echo CONFIG_PACKAGE_mdio-tools=y >> .config
+# test images only: DIAG=1 also opens the registers for live debugging (/dev/mem
+# without the strict checks, busybox devmem) and turns dynamic debug on, so the
+# dev_dbg PLOAM/OMCI lines can be switched on at run time
+[ "${DIAG:-0}" = 1 ] && printf '%s\n' CONFIG_KERNEL_DEVMEM=y '# CONFIG_KERNEL_STRICT_DEVMEM is not set' \
+	'# CONFIG_KERNEL_IO_STRICT_DEVMEM is not set' CONFIG_KERNEL_DYNAMIC_DEBUG=y \
+	CONFIG_BUSYBOX_CUSTOM=y CONFIG_BUSYBOX_CONFIG_DEVMEM=y >> .config
 # test images only: NO_NPU=1 leaves the NPU firmware out (the NPU never starts)
 [ "${NO_NPU:-0}" = 1 ] && echo "# CONFIG_PACKAGE_airoha-an7581-npu-firmware is not set" >> .config
 printf 'CONFIG_DEVEL=y\nCONFIG_KERNEL_GIT_CLONE_URI="../../airoha-kernel"\nCONFIG_KERNEL_GIT_REF="%s"\n' "$KREF" >> .config
