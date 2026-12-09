@@ -1,0 +1,47 @@
+name: Bug report
+description: Report a problem on a Skyworth SK-G7220 running AlphaWRT
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: variant
+    attributes:
+      label: SK-G7220 hardware variant
+      options:
+        - SK-G7220 Black (AN7581 / EN7581)
+        - SK-G7220 White (AN7583)
+        - Not sure
+    validations:
+      required: true
+
+  - type: input
+    id: build
+    attributes:
+      label: Image / build version
+      description: Release file name or output of `cat /etc/openwrt_release` and `uname -a`
+      placeholder: "e.g. sk-g7220-black 6.18.55 or rebase image"
+    validations:
+      required: true
+
+  - type: input
+    id: isp
+    attributes:
+      label: ISP, WAN mode, and OLT vendor
+      description: GPON vs Ethernet WAN, PPPoE/DHCP VLAN, and OLT vendor if known
+      placeholder: "e.g. TIME, GPON PPPoE VLAN 499, Huawei OLT"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: What did you expect, what happened instead, and how to reproduce it?
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs (dmesg / logread / serial console)
+      description: Mask serials, PLOAM passwords, and PPPoE credentials before posting
+      render: text
