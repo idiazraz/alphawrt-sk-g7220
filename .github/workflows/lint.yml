@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: GPL-2.0-only
+name: lint
+
+on:
+  push:
+    branches: [main, rebase-upstream-airoha]
+    paths-ignore: ['docs/**', '*.md']
+  pull_request:
+    branches: [main, rebase-upstream-airoha]
+    paths-ignore: ['docs/**', '*.md']
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check shell script syntax
+        run: |
+          while IFS= read -r -d '' f; do
+            case "$f" in
+              *.sh) sh -n "$f" ;;
+              *)
+                case "$(head -n 1 "$f" 2>/dev/null || true)" in
+                  '#!/bin/sh'*|'#!/bin/ash'*) sh -n "$f" ;;
+                esac
+                ;;
+            esac
+          done < <(find black tools white -maxdepth 2 -type f -print0)
+      - name: Check Python syntax
+        run: |
+          python3 -c '
+          import ast, pathlib
+          for root in ("black", "tools", "white"):
+              for p in sorted(pathlib.Path(root).rglob("*.py")):
+                  ast.parse(p.read_text(encoding="utf-8"), str(p))
+          '
