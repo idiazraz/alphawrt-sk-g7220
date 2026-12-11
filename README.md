@@ -1,5 +1,7 @@
 # AlphaWRT for the Skyworth SK-G7220
 
+[![CI](https://github.com/idiazraz/alphawrt-sk-g7220/actions/workflows/tests.yml/badge.svg)](https://github.com/idiazraz/alphawrt-sk-g7220/actions/workflows/tests.yml) [![CodeQL](https://github.com/idiazraz/alphawrt-sk-g7220/actions/workflows/codeql.yml/badge.svg)](https://github.com/idiazraz/alphawrt-sk-g7220/actions/workflows/codeql.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/idiazraz/alphawrt-sk-g7220/badge)](https://scorecard.dev/viewer/?uri=github.com/idiazraz/alphawrt-sk-g7220) [![License](https://img.shields.io/github/license/idiazraz/alphawrt-sk-g7220)](LICENSE) [![Release](https://img.shields.io/github/v/release/idiazraz/alphawrt-sk-g7220?include_prereleases&sort=semver)](https://github.com/idiazraz/alphawrt-sk-g7220/releases)
+
 OpenWrt (kernel 6.18) for the Skyworth SK-G7220 GPON ONT with Wi-Fi 7 (MT7992). It is a sister project of [AlphaWRT for the GN630V](https://github.com/idiazraz/gn630v-alphawrt) and uses the same Simple UI, Pi-hole and theme packages.
 
 > **Status: the Black (EN7581) works as a router and installs from stock firmware. [Download the image](https://github.com/idiazraz/alphawrt-sk-g7220/releases/latest).** Fibre (GPON) worked on a real line on an earlier build and hasn't been retested on this one. The White (AN7583) only boots from RAM.
@@ -59,3 +61,11 @@ Run the serial scripts from this repo's root. Logs, `cmd.in`, dumps and TFTP fil
 
 ## License
 GPL-2.0, see [LICENSE](LICENSE).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Security
+
+Report vulnerabilities privately; see [SECURITY.md](SECURITY.md).

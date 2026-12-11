@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: If you use this work, please cite it as below.
+title: "alphawrt-sk-g7220"
+abstract: "OpenWrt (AlphaWRT) for the Skyworth SK-G7220, black (EN7581) and white (AN7583)"
+type: software
+authors:
+  - alias: idiazraz
+repository-code: "https://github.com/idiazraz/alphawrt-sk-g7220"
+license: GPL-2.0
