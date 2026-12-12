@@ -12,6 +12,7 @@ How this file is kept:
 ## Unreleased
 
 ### Added
+- **Flood protection for port forwards.** A flood of fake connection attempts (a SYN flood) on a port you forward could fill up the device behind it, and the box's own flood guard only covered the box itself. Now, when a flood hits a forwarded port, the box answers the connection attempts itself and only lets real clients through to your device. It turns on by itself within a second and turns off 10 minutes after the flood stops; normal traffic keeps the usual fast path. Its state and counts are on the Network page, under Port forwards, where you can also set it to always on or off. It covers IPv4 TCP forwards; forwards the firewall limits (by source, schedule, or a block rule) stay with the firewall as before. See [docs/FLOOD-PROTECTION.md](docs/FLOOD-PROTECTION.md).
 - **More Wi-Fi names (multi-SSID).** The Wi-Fi page has a new "More Wi-Fi names" card: add up to four extra networks on your home network, each with its own name, password, security and band (both, 2.4 GHz only or 5 GHz only). Handy for smart-home gadgets that only like 2.4 GHz, or a separate password for the kids. Devices on them see your other devices; for visitors, use Guest Wi-Fi.
 - **Half-bridge mode** in Quick Setup ("Fibre and your router"): the box does the internet login (PPPoE) and hands the public IP address to your own router (UniFi, MikroTik…) on the LAN port you pick, over DHCP. No double NAT, and you don't lose the box: IPTV, Wi-Fi and its other ports keep working. Your router also gets an IPv6 prefix. When the provider gives a new address, the box restarts that port so your router picks it up.
 - **Speed test** page: download, upload, ping and jitter, measured by the box itself against the nearest Speedtest.net servers, or one you pick. Wi-Fi and your own device don’t slow the result.
@@ -27,6 +28,8 @@ How this file is kept:
 - **Kernel modules for zapret and SQM:** NFQUEUE, CAKE and IFB are now included, so both can be installed. SQM only shapes traffic the hardware packet engine doesn't handle; turn offload off if you want it to shape everything ([#4](https://github.com/idiazraz/gn630v-alphawrt/issues/4)).
 
 ### Changed
+- **Once you have a TCP port forward, a connection through the box that stays silent for over 24 hours ends.** Flood protection needs this whenever it's set to Automatic (the default) or Always on, not only during a flood. It affects connections with no keepalives, such as an idle SSH session; they reconnect. Set flood protection to Off to go back to the old behaviour.
+- **New base: the latest upstream airoha OpenWrt and kernel**, the same as the GN630V. The Black now builds on Sirherobrine23's current airoha OpenWrt branch and its airoha_all kernel (6.18.64), with the open fibre (GPON) stack maintained upstream. Fibre registration and OMCI come from upstream; AlphaWRT keeps its own fixes on top, and the choice between fibre and the 2.5G WAN port works as before.
 - **Fibre traffic goes through the hardware packet engine:** wired IPv4 and IPv6 routing over fibre is offloaded, so the CPU stays nearly idle under load. Wi-Fi traffic still goes through the CPU path.
 - **Pi-hole catches devices with their own DNS:** with Pi-hole on, devices that set their own plain DNS server are sent to the box anyway, and browsers are told to fall back to it. Devices with strict encrypted DNS (for example Android Private DNS set to dns.google, or an iPhone DNS profile) keep working. Blocking encrypted DNS as well is a switch on the Pi-hole page, "Stop devices skipping Pi-hole", off by default.
 - **Every page tidied** on desktop and phone: the VPN page uses the same cards as the rest, Fibre charts are readable on a phone, and notes have an info icon.
@@ -35,6 +38,9 @@ How this file is kept:
 - **Quick Setup is now one page.** After the first-time setup, Quick Setup shows every setting together with one Save, instead of walking through screen by screen. It no longer asks for a password: first-time setup asks only while the box has none.
 
 ### Fixed
+- **Fibre on the new base: the box never sent its serial number and password.** The fibre agent crashed as it started (a lookup table went missing upstream), so the provider's equipment never let the line in. Fixed.
+- **Hardware offload (NPU) on the new base.** Its firmware was missing from the image, so the NPU never started and all traffic went through the CPU. The stock NPU firmware (1456.62, the same as the current release) is back in.
+- **Router mode: the line monitor no longer polls the unused fibre side every 2 seconds**, which kept the CPU busy with nothing plugged into the fibre port ([#11](https://github.com/idiazraz/gn630v-alphawrt/issues/11)).
 - **Pi-hole: "Update gravity" ended with a "Permission denied" error.** The lists were updated anyway; the error is gone and the box no longer rewrites its saved Pi-hole settings when nothing changed ([#15](https://github.com/idiazraz/gn630v-alphawrt/issues/15)).
 - **iPhones and Macs said the network "isn't compatible with iCloud Private Relay"** while Pi-hole was on. Private Relay now works. While it is on, Safari and the app traffic Apple relays look up names through Apple, so Pi-hole does not filter them. "Stop devices skipping Pi-hole" still turns Private Relay off on your network.
 - Fibre: on lines with several services (Unifi carries VLANs 500, 400, 600 and 209), a service set up through extended VLAN rules could be sent on another service's channel. Each one now goes only on its own (#7).
@@ -56,6 +62,7 @@ How this file is kept:
 - **A VLAN the fibre provider tags with a priority now passes traffic.** Some OLTs list a VLAN with a priority attached even when they only check the VLAN number; untagged-priority traffic on it was dropped, so a voice VLAN never got an address ([#7](https://github.com/idiazraz/gn630v-alphawrt/issues/7)).
 
 ### Known issues
+- The new base has not been tested on the Black or on a live fibre line yet. Until it has, stay on the current release on the router you rely on.
 - The TEL (phone) port doesn't work yet: its chip isn't identified.
 - Combo and Bridge modes don't get hardware-offloaded bridging yet.
 

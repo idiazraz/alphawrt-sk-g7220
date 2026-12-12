@@ -112,25 +112,13 @@
 	};
 };
 
-/*
- * an7581.dtsi and the 6.18 drivers disagree on these names. Nothing binds
- * without the exact strings the drivers match, and an unbound pinctrl also
- * takes out the switch, its MDIO bus (and so the EN8811H), LEDs, keys and PCIe.
- */
-&cpufreq {
-	compatible = "airoha,an7581-cpufreq";
-};
-
 &npu {
-	compatible = "airoha,airoha_en7581-npu";
+	/* The NPU driver reads the SCU (chip ID, L2C size) through this */
 	airoha,scu = <&scuclk>;
 	status = "okay";
 };
 
 &en7581_pinctrl {
-	compatible = "airoha,en7581-pinctrl";
-	gpio-ranges = <&en7581_pinctrl 0 13 50>;
-
 	/*
 	 * OEM second GPIO bank, line 9 => GPIO line 41.
 	 * The stock firmware exposes this signal as "phy_tx_ben" and
@@ -337,36 +325,32 @@
 	airoha,rx-sd-inverted;
 };
 
+/*
+ * GDM2 on the PON SerDes: fibre (xpon) or the 2.5G WAN port (gdm2_eth), never
+ * both. The kernel picks one at boot from the flag alphawrt-wan-mode writes at
+ * the end of "others"; with no flag it runs fibre.
+ */
 &xpon {
 	status = "okay";
 
 	optical-frontends = <&pon_bob>;
 	optical-frontend-names = "pon";
+
+	openwrt,netdev-name = "pon0";
 };
 
-&gdm2 {
+&gdm2_eth {
 	status = "okay";
-	phy-mode = "internal";
 
-	/* GPON is driven by the native xPON PHY, not Ethernet SerDes PCS. */
-	/delete-property/ pcs-handle;
+	phy-handle = <&en8811_wan>;
+	phy-mode = "2500base-x";
+	nvmem-cell-names = "mac-address";
+	nvmem-cells = <&base_mac (1)>;
+	openwrt,netdev-name = "wan";
 
-	airoha,xpon-managed;
-	openwrt,netdev-name = "pon0";
-
+	alphawrt,wan-flag-mtd = "others";
 	/* Board switch for the SerDes lanes: low to the WAN PHY, high to the optics */
 	wan-path-gpios = <&en7581_pinctrl 33 GPIO_ACTIVE_LOW>;
-
-	/* Used instead of the above when the WAN flag on flash says so */
-	wan-ethernet {
-		pcs-handle = <&pon_pcs>;
-		phy-handle = <&en8811_wan>;
-		phy-mode = "2500base-x";
-		airoha,xpon-managed;
-		nvmem-cell-names = "mac-address";
-		nvmem-cells = <&base_mac (1)>;
-		openwrt,netdev-name = "wan";
-	};
 };
 
 /* Internal 10G link to the switch: the DSA conduit for lan2-4 */

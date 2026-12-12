@@ -51,7 +51,7 @@ Hardware details: [docs/HARDWARE.md](docs/HARDWARE.md).
 
 ## Layout
 - `white/`: the AN7583 port. `an7583-skyworth-sk-g7220.dts`, `02_network` (from `target/linux/airoha/an7583/base-files/etc/board.d/`), `boot_runner.py` (handles the U-Boot login, PCIe register writes and TFTP RAM boot; the password comes from `UBOOT_PWD`), `uboot-login.sh`, the minimal `ramtest/` DTS and FIT, and the bring-up log in `BRINGUP.md`.
-- `black/`: the EN7581 port. The device tree (`en7581-skyworth-sk-g7220.dts`, with the stock tree `stock-fdt.dts` as reference), kernel patches, `build.sh`, `config.seed` and the flash image tools (`mk_flash_image.sh`, `mk_tclinux.py`, `check_tclinux.py`). `mk_tclinux.py` also needs the 0x2000 prefix from a stock image, which isn't in this repo.
+- `black/`: the EN7581 port. The device tree (`en7581-skyworth-sk-g7220.dts`, with the stock tree `stock-fdt.dts` as reference), kernel patches (`kernel-patches/`, on top of the GN630V's shared series; see `docs/REBASE-2026-12.md`), `build.sh`, `config.seed` and the flash image tools (`mk_flash_image.sh`, `mk_tclinux.py`, `check_tclinux.py`). `mk_tclinux.py` also needs the 0x2000 prefix from a stock image, which isn't in this repo.
 - `tools/`: `uart.py` (UART logger that stops autoboot and takes commands from a FIFO), `serial_cmd.py`, `stock-backup.sh` (read-only partition dump over SSH from stock).
 - `docs/`: hardware notes for both boards and the RAM-boot procedure.
 - `white/openwrt-an7583.patch`: the device profile and board.d changes for the OpenWrt tree.
