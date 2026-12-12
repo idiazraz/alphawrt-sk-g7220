@@ -1,9 +1,13 @@
 #!/bin/sh
 # Last-resort recovery, checked every minute.
-# - Fibre (issue 0030): after a short loss of signal the OLT can keep rejecting
-#   the box for hours, and only a cold boot got it back. If the fibre has light
-#   but hasn't been in O5 for 10 minutes, reboot. Skipped on the 2.5G WAN, in the
-#   first hour after boot, and with no light.
+# - Fibre (issues 0030, 0047): after a short loss of signal the box can stay out
+#   of O5 for hours with the light back, and only a cold boot got it back. With
+#   light but no O5 for 5 minutes, restart the fibre link (pon0 down/up: MAC and
+#   PHY from scratch, as at boot); after 10 minutes, reboot. Skipped on the 2.5G
+#   WAN and with no light; the reboot also in the first hour after boot.
+#   The state comes from omcictl (omci-agent images) or xpon.agent (images on
+#   the upstream xpon stack); image 17 has no omcictl, so until 0047 this check
+#   read an empty state and never fired.
 # - Wi-Fi reset loop (issue 0046): "chip full reset failed" from mt7996e means the
 #   Wi-Fi chip didn't come back. mac80211 then retries every ~43 s holding the
 #   network lock, which hangs netifd and drops the WAN.
@@ -14,11 +18,20 @@
 # stamp on flash for the others), so it can't loop faster.
 # DRYRUN=1 logs instead of rebooting; INTERVAL sets the check period (tests only).
 LIMIT=10	# minutes out of O5 with light before a reboot
+KICK=5		# minutes out of O5 with light before a fibre link restart
 RX_MIN=2	# µW; below this the fibre is unplugged or dark, and a reboot won't help
 HANG_LIMIT=3	# minutes of netifd timeouts before a reboot
 STAMP=/etc/alphawrt-watchdog.last
 H=/sys/class/hwmon/hwmon0
 fibre=0; [ "$(/sbin/alphawrt-wan-mode 2>/dev/null)" = fibre ] && fibre=1
+
+pon_state() {
+	if command -v omcictl >/dev/null; then
+		omcictl status 2>/dev/null | sed -n 's/^state: //p'
+	else
+		timeout 10 ubus -t 5 call xpon.agent ploam '{"device":0}' 2>/dev/null | jsonfilter -e @.ploam.state
+	fi
+}
 
 last_wifi_fail() { dmesg | grep 'chip full reset failed' | tail -1 | sed -E 's/^\[ *([0-9.]+)\].*/\1/'; }
 
@@ -52,13 +65,19 @@ while sleep "${INTERVAL:-60}"; do
 	fi
 
 	[ $fibre = 1 ] || continue
-	st=$(omcictl status 2>/dev/null | sed -n 's/^state: //p')
+	st=$(pon_state)
 	rx=$(cat $H/power2_input 2>/dev/null)
 	case "$st" in
 	O5*|5|"") bad=0; continue ;;	# "": omcictl not answering, nothing to judge
 	esac
-	[ "${rx:-0}" -ge $RX_MIN ] && [ "$up" -ge 3600 ] && bad=$((bad + 1)) || bad=0
-	if [ $bad -ge $LIMIT ]; then
+	[ "${rx:-0}" -ge $RX_MIN ] && [ "$up" -ge 300 ] && bad=$((bad + 1)) || bad=0
+	if [ $bad = $KICK ]; then
+		logger -p daemon.crit -t pon-watchdog "fibre out of service for $KICK min with light (state ${st:-?}, rx ${rx}uW): restarting the fibre link"
+		[ -n "$DRYRUN" ] || { ip link set pon0 down; sleep 2; ip link set pon0 up; }
+	fi
+	if [ $bad -ge $LIMIT ] && [ "$up" -lt 3600 ]; then
+		bad=$((KICK - 1))	# no reboot in the first hour: restart the link again next minute, then wait
+	elif [ $bad -ge $LIMIT ]; then
 		logger -p daemon.crit -t pon-watchdog "fibre out of service for $LIMIT min with light (state ${st:-?}, rx ${rx}uW): rebooting"
 		[ -n "$DRYRUN" ] && { bad=0; continue; }
 		sync
