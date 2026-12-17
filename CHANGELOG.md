@@ -12,6 +12,7 @@ How this file is kept:
 ## Unreleased
 
 ### Added
+- **Converge (Philippines) preset in Quick Setup** (shared with the GN630V): automatic IP (DHCP) on VLAN 10. Filling the serial and VLAN from stock firmware only works on the GN630V; here, type the serial from the label. (idiazraz/gn630v-alphawrt#20)
 - **Recovers on its own when the Wi-Fi chip hangs.** If the Wi-Fi chip stops answering and can't be reset, the box used to lose its internet connection too, until someone restarted it. It now saves the logs and restarts itself within about a minute (at most once an hour). It does the same if the network service stops answering for 3 minutes.
 - **More Wi-Fi names (multi-SSID).** The Wi-Fi page has a new "More Wi-Fi names" card: add up to four extra networks on your home network, each with its own name, password, security and band (both, 2.4 GHz only or 5 GHz only). Handy for smart-home gadgets that only like 2.4 GHz, or a separate password for the kids. Devices on them see your other devices; for visitors, use Guest Wi-Fi.
 - **Half-bridge mode** in Quick Setup ("Fibre and your router"): the box does the internet login (PPPoE) and hands the public IP address to your own router (UniFi, MikroTik…) on the LAN port you pick, over DHCP. No double NAT, and you don't lose the box: IPTV, Wi-Fi and its other ports keep working. Your router also gets an IPv6 prefix. When the provider gives a new address, the box restarts that port so your router picks it up.
