@@ -12,8 +12,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/idiazraz/alphawrt-sk-g7220/actions/workflows/lint.yml"><img alt="lint" src="https://github.com/idiazraz/alphawrt-sk-g7220/actions/workflows/lint.yml/badge.svg"></a>
-  <a href="https://github.com/idiazraz/alphawrt-sk-g7220/releases"><img alt="Release" src="https://img.shields.io/github/v/release/idiazraz/alphawrt-sk-g7220?include_prereleases"></a>
+  <a href="https://github.com/idiazraz/alphawrt-sk-g7220/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/idiazraz/alphawrt-sk-g7220/actions/workflows/tests.yml/badge.svg"></a>
+  <a href="https://github.com/idiazraz/alphawrt-sk-g7220/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/idiazraz/alphawrt-sk-g7220/actions/workflows/codeql.yml/badge.svg"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/idiazraz/alphawrt-sk-g7220"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/idiazraz/alphawrt-sk-g7220/badge"></a>
+  <a href="https://github.com/idiazraz/alphawrt-sk-g7220/releases"><img alt="Release" src="https://img.shields.io/github/v/release/idiazraz/alphawrt-sk-g7220?include_prereleases&sort=semver"></a>
   <img alt="status: Black works, White in bring-up" src="https://img.shields.io/badge/status-Black%20works%2C%20White%20bring--up-orange">
   <img alt="SoC: Airoha EN7581 / AN7583" src="https://img.shields.io/badge/SoC-EN7581%20%2F%20AN7583-blue">
   <img alt="OpenWrt kernel 6.18" src="https://img.shields.io/badge/kernel-6.18-informational">
@@ -132,8 +134,8 @@ GPL-2.0, see [LICENSE](LICENSE).
 
 ## Contributing
 
-See AlphaWRT's [CONTRIBUTING.md](https://github.com/idiazraz/gn630v-alphawrt/blob/main/CONTRIBUTING.md). Please follow the [Code of Conduct](https://github.com/idiazraz/gn630v-alphawrt/blob/main/CODE_OF_CONDUCT.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md). Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Security
 
-Report vulnerabilities privately; see [SECURITY.md](https://github.com/idiazraz/gn630v-alphawrt/blob/main/SECURITY.md).
+Report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
