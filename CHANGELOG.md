@@ -31,6 +31,7 @@ How this file is kept:
 - **Kernel modules for zapret and SQM:** NFQUEUE, CAKE and IFB are now included, so both can be installed. SQM only shapes traffic the hardware packet engine doesn't handle; turn offload off if you want it to shape everything ([#4](https://github.com/idiazraz/gn630v-alphawrt/issues/4)).
 
 ### Changed
+- **On TIME, the box now tells the fibre network it is TIME's Huawei HG8145X6, not this router's own model.** Choosing TIME in Quick Setup fills in the Huawei model details (equipment ID, hardware and software versions) that a TIME-supplied unit sends. You can still pick another model on the Fibre identity step. TR-069 also stops sending this router's own make and model while it stands in for another brand's box; it stays off there until that model's TR-069 identity is known.
 - **2.4 GHz Wi-Fi on Auto now picks channel 1, 6 or 11.** Auto could land on channel 12 or 13, which many devices sold for the US can't see and which overlaps the channel most neighbours use. A channel you picked yourself is kept.
 - **Fibre events are kept across a reboot.** The Fibre page event log used to live in memory only, so a reboot or power cut wiped what led up to it. Events are now also saved on the box (a few a day), so after a restart you can still see what happened before.
 - **Fibre page no longer blames your fibre for checksum errors it didn't cause.** When frames fail their checksum (CRC) but the fibre itself has no bit errors, the page says your fibre and connector are fine and the frames were damaged before the fibre or could not be decoded by the box.
@@ -80,6 +81,7 @@ How this file is kept:
 ### Known issues
 - The TEL (phone) port doesn't work yet: its chip isn't identified.
 - Combo and Bridge modes don't get hardware-offloaded bridging yet.
+
 
 ## black-2026-11-02c (2026-11-02)
 
