@@ -41,6 +41,7 @@ How this file is kept:
 ### Fixed
 - Half-bridge: when your provider gives a new IP address, your router now gets it again. Before, it was refused as "in use" and the router stayed offline until the next reconnect.
 - Half-bridge on a one-port box (GN630E): the box stays reachable at 192.168.100.1 from behind your router.
+- Quick Setup could not save half-bridge or bridge mode on a one-port box (GN630E): "uci.set: Invalid argument".
 - Quick Setup no longer turns Pi-hole on by default on boxes with little memory (GN630E); it is still offered.
 - **Apps no longer hang after the internet reconnects.** Each time TIME reconnects you (a fibre drop, a reboot), it gives the router a new IPv6 address range. Phones and computers kept their open connections on the old range, which TIME silently drops, so things like YouTube comments or a half-loaded page hung until the app gave up. The router now refuses traffic from the old range straight away, so apps reconnect within a second.
 - **After a power cut the clock starts close to the right time.** With no clock battery, the router guessed the time from its newest saved file, and after one power cut it started 17 hours behind until it reached the internet. Every event during an outage got the wrong time. The router now saves a time marker every 30 minutes.
