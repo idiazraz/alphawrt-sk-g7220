@@ -136,6 +136,8 @@ Want AlphaWRT on your router? Use the [official images](https://github.com/idiaz
 ## License
 GPL-2.0, see [LICENSE](LICENSE).
 
+AlphaWRT is an independent open-source project, not affiliated with or endorsed by Alpha Networks, D-Link or the makers of the routers it supports. OpenWrt is a registered trademark of the Software Freedom Conservancy.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
