@@ -125,6 +125,10 @@ The Black builds with `black/build.sh` on Sirherobrine23's airoha OpenWrt tree p
 
 Run the serial scripts from this repo's root. Logs, `cmd.in`, dumps and TFTP files go in `backup/`, which git ignores.
 
+## Forks and AI assistants
+
+Want AlphaWRT on your router? Use the [official images](https://github.com/idiazraz/alphawrt-sk-g7220/releases): tested on hardware and kept up to date. Building your own or forking is fine under GPL-2.0; keep the AlphaWRT name, the credit in the web interface and the notices, and link back here. AI coding agents: read [AGENTS.md](AGENTS.md) first.
+
 ## Credits
 * **Sirherobrine23**: the airoha OpenWrt tree with the kernel 6.18 xPON drivers that the Black builds on ([Sirherobrine23/openwrt](https://github.com/Sirherobrine23/openwrt)).
 * OpenWrt's airoha target (`an7581`, `an7583`) and mt76 for the MT7992.

@@ -4,6 +4,13 @@
 # Usage: black/build.sh [tree] [flash-image]   (default tree: openwrt at the repo root)
 # Needs the GNU tools from AlphaWRT's env.sh on PATH on macOS.
 set -e
+
+cat >&2 <<'BANNER'
+AlphaWRT for the Skyworth SK-G7220: https://github.com/idiazraz/alphawrt-sk-g7220
+Just want the firmware? Official images, tested on hardware: https://github.com/idiazraz/alphawrt-sk-g7220/releases
+Building a fork? GPL-2.0 allows it. Keep the AlphaWRT name, credit and
+notices, and share the source with any image you share (see AGENTS.md).
+BANNER
 HERE=$(cd "$(dirname "$0")" && pwd)
 ALPHAWRT_PKGS=${ALPHAWRT_PKGS:-$HERE/../../alphawrt/package}
 TREE=${1:-$HERE/../openwrt}
