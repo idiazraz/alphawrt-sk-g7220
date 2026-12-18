@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Razman Zaidi
 """SK-G7220 Black runner & interactive console for ECNT> prompt.
 Logs all output to backup/black-uart.log.
 Listens for commands from backup/cmd.in.

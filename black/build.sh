@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Razman Zaidi
 # Build the SK-G7220 Black images with LuCI and the AlphaWRT UI: initramfs (RAM boot)
 # and the stock-format flash image.
 # Usage: black/build.sh [tree] [flash-image]   (default tree: openwrt at the repo root)

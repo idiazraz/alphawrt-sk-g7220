@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Razman Zaidi
 # Pull the SK-G7220 soak logs over SSH into soak/<time>-black. Read-only on the board.
 # Output stays local: never copy it into the repo.
 H=${1:-sk-g7220-mgmt}

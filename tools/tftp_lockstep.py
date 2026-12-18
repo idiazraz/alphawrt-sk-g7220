@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Razman Zaidi
 """Copied from Kiwironic/openwrt-en7523 tooling/tftp_lockstep.py; shorter retransmit window.
 
 Minimal, robust lockstep TFTP read-only server (RFC 1350, 512-byte blocks).

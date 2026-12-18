@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Razman Zaidi
 # Soak logger for the SK-G7220, run from cron every 5 minutes. Keeps its files on
 # flash, so they survive a crash or reboot. Holds no identity values.
 D=/overlay/soak; S=$D/samples.tsv; E=$D/events.log

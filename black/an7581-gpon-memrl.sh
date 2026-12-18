@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Razman Zaidi
 # AN7581 GPON register snapshot using the vendor sys memrl command.
 # Usage: sh an7581-gpon-memrl.sh disconnected|o5 [output-directory]
 

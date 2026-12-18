@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Razman Zaidi
 # Wired LAN and WAN flows go through the PPE on both WAN paths (fibre needs the
 # GPON tags from patch 9999). The Wi-Fi radios stay in software.
 uci -q set firewall.@defaults[0].flow_offloading=1

@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Razman Zaidi
 # Choose what the PON SerDes carries: fibre (GPON) or ethernet (2.5G WAN port).
 # The driver reads the flag at boot, so a change needs a reboot.
 # Hardware offload follows: on the fibre path it stalls TCP to under 30 KB/s.

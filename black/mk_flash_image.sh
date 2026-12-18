@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Razman Zaidi
 # Assemble the SK-G7220 Black flashable image (stock tclinux shape) from a built
 # tree. Produces a file installable via the stock web GUI or `sysupgrade -F` over
 # SSH from stock. Needs CONFIG_TARGET_ROOTFS_SQUASHFS=y and CONFIG_PACKAGE_fitblk=y.

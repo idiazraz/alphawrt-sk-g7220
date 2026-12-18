@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Razman Zaidi
 """Own the SK-G7220 UART: log every byte, stop U-Boot autoboot, take input from a FIFO.
 
   python3 -I uart.py [--port /dev/cu.usbserial-1120] [--log FILE] [--fifo FILE] [--no-stop]

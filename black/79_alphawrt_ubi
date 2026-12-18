@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Razman Zaidi
 # Attach the overlay UBI before mount_root, so fstools finds the rootfs_data
 # volume. Only on flash boots: a RAM boot's root is not squashfs. If anything
 # here fails, fstools falls back to a tmpfs overlay and the board still boots.

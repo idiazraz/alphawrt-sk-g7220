@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Razman Zaidi
 # Read-only backup of a stock SK-G7220 over SSH. Writes nothing on the board:
 # every remote command is a read (cat, sha256sum, tar -c to stdout).
 #

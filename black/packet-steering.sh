@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Razman Zaidi
 # Note: OpenWrt's packet-steering.uc places RPS by NAPI thread. airoha_eth runs
 # NAPI unthreaded here, so it steers every Ethernet RX queue (eth0 and pon0) to
 # CPU0, where both Ethernet interrupts already land, and CPU1-2 sit idle. On the

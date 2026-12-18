@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Razman Zaidi
 # Last-resort recovery, checked every minute.
 # - Fibre (issue 0030): after a short loss of signal the OLT can keep rejecting
 #   the box for hours, and only a cold boot got it back. If the fibre has light

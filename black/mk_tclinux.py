@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Razman Zaidi
 """Assemble a flashable SK-G7220 Black tclinux image, byte-shaped like stock.
 
 Stock layout (verified against SK-G7220_V1.0.0.8_20260416.bin):
