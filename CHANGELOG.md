@@ -12,6 +12,7 @@ How this file is kept:
 ## Unreleased
 
 ### Added
+- **Backup internet from your phone.** Plug a phone (iPhone or Android, with USB tethering on) or a USB modem into the USB port: while the fibre is down the box uses its mobile data, and goes back to the fibre by itself when it returns. Home says "Internet through your phone", and the new Mobile page shows the phone and lets you choose backup, always or off. Not tested on an SK-G7220 yet.
 - **Internet traffic on Home.** A graph of your internet speed, down and up, for the last 24 hours or live. It counts traffic the hardware forwards too. The history is kept in memory, so it starts again after a restart.
 - **Speed per device.** The Devices page shows how fast each device is downloading and uploading right now, busiest first. Cabled devices are counted per LAN port, so a port with a switch on it shows the total.
 - **Pair a mesh access point with the WPS button.** Hold WPS for 5 seconds on the main box (or press "Add access point" on its Mesh page), then on the new box. The WPS lights blink for 2 minutes and stay on for 10 seconds once the box has joined. Every box that asks in those 2 minutes joins without approving it by hand, and a fresh box turns itself into an access point. A box that joins with no admin password of its own takes the main box's. A short press of WPS does nothing.
