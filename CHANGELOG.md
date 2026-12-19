@@ -12,6 +12,8 @@ How this file is kept:
 ## Unreleased
 
 ### Added
+- **Internet traffic on Home.** A graph of your internet speed, down and up, for the last 24 hours or live. It counts traffic the hardware forwards too. The history is kept in memory, so it starts again after a restart.
+- **Speed per device.** The Devices page shows how fast each device is downloading and uploading right now, busiest first. Cabled devices are counted per LAN port, so a port with a switch on it shows the total.
 - **Pair a mesh access point with the WPS button.** Hold WPS for 5 seconds on the main box (or press "Add access point" on its Mesh page), then on the new box. The WPS lights blink for 2 minutes and stay on for 10 seconds once the box has joined. Every box that asks in those 2 minutes joins without approving it by hand, and a fresh box turns itself into an access point. A box that joins with no admin password of its own takes the main box's. A short press of WPS does nothing.
 - **Access points without a cable.** An access point with no cable links to the mesh over a hidden 5 GHz connection, to the main box or to the access point with the strongest signal, and the Mesh page shows which link each box uses. A cable always wins: plug one in and the wireless link stops; pull it out and the box is back on wireless within about 30 seconds.
 - **Cabled access points join by themselves.** A box plugged in by cable is approved without a click. The Mesh page switch "Approve cabled access points by themselves" (on by default) turns that off.
@@ -38,6 +40,9 @@ How this file is kept:
 - **Kernel modules for zapret and SQM:** NFQUEUE, CAKE and IFB are now included, so both can be installed. SQM only shapes traffic the hardware packet engine doesn't handle; turn offload off if you want it to shape everything ([#4](https://github.com/idiazraz/gn630v-alphawrt/issues/4)).
 
 ### Changed
+- **A new look for the web interface.** Calmer colours (ink on warm white, with one crimson accent), a shorter menu grouped into Connection, Extras and This box, and the box's model, mode and online state at the top of the menu.
+- **Home shows the connection at a glance**, like the stock status page: each service on the fibre (Internet, Voice, ACS, IPTV) with its VLAN and address, then the fibre reading (Rx, Tx, optics temperature, line state). Box details moved to the System page.
+- **Shorter pages.** Settings few people change are folded under "More settings": IPv6, local names and hotspot sharing on Network; extra Wi-Fi names, band steering, and each band's channel and width on Wi-Fi; line errors, events and ISP management on Fibre. Help text is shorter throughout.
 - **2.4 GHz Wi-Fi on Auto now picks channel 1, 6 or 11.** Auto could land on channel 12 or 13, which many devices sold for the US can't see and which overlaps the channel most neighbours use. A channel you picked yourself is kept.
 - **Fibre events are kept across a reboot.** The Fibre page event log used to live in memory only, so a reboot or power cut wiped what led up to it. Events are now also saved on the box (a few a day), so after a restart you can still see what happened before.
 - **Fibre page tells ISP-side damage from fibre damage.** When frames arrive with bad checksums (CRC) but the fibre itself has no bit errors, the page now says the damage happened before the fibre, at the ISP, instead of blaming your line or connector.
