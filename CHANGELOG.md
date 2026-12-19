@@ -53,6 +53,7 @@ How this file is kept:
 
 ### Fixed
 - Two boxes cabled together had no link at 1 Gbps (or none at all): both ports insisted on being the master end. Ports now prefer master instead, so box-to-box cables link at 1 Gbps.
+- Mesh page: the internet and access point speeds now count traffic the hardware forwards; at full speed they showed almost nothing.
 - A mesh access point now shows on the main box under the name Quick Setup gave it (AlphaWRT-<model>-<code>), not "AlphaWRT".
 - After a box switches to access point, its LAN ports restart for 3 seconds, so a computer plugged into it gets a new address from the main box instead of losing the connection.
 - **Wi-Fi client mode works.** A Wi-Fi interface set to client (station) mode, used to get the internet from another Wi-Fi network, never came up: the log said "Could not set the interface flags" and the interface was removed again. It now connects and gets an address (from the GN630V, [gn630v-alphawrt#24](https://github.com/idiazraz/gn630v-alphawrt/issues/24)).
