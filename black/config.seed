@@ -6,6 +6,7 @@ CONFIG_TARGET_INITRAMFS_COMPRESSION_NONE=y
 CONFIG_PACKAGE_luci=y
 CONFIG_PACKAGE_px5g-mbedtls=y
 CONFIG_PACKAGE_alphawrt-ui=y
+CONFIG_PACKAGE_alphawrt-antitether=y
 CONFIG_PACKAGE_alphawrt-cwmp=y
 CONFIG_PACKAGE_luci-app-alphawrt=y
 CONFIG_PACKAGE_luci-theme-alphawrt=y
