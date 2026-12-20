@@ -131,7 +131,7 @@ How this file is kept:
 
 ### Known issues
 - Mesh: pairing over the air needs the new box within reach of the main box (afterwards it can link through an access point).
-- The new base has not been tested on the Black or on a live fibre line yet. Until it has, stay on the current release on the router you rely on.
+- This 0.7.0 image has not been booted on an SK-G7220 yet. Test builds of the new base ran on one on a live fibre line; back up the stock firmware first (`tools/stock-backup.sh`) and have a UART cable at hand (docs/HARDWARE.md).
 - The TEL (phone) port doesn't work yet: its chip isn't identified.
 - Combo and Bridge modes don't get hardware-offloaded bridging yet.
 
