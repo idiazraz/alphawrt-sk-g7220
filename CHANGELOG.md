@@ -70,6 +70,7 @@ How this file is kept:
 - **Quick Setup is now one page.** After the first-time setup, Quick Setup shows every setting together with one Save, instead of walking through screen by screen. It no longer asks for a password: first-time setup asks only while the box has none.
 
 ### Fixed
+- Mesh: after a Wi-Fi restart the main box could move its 5 GHz Wi-Fi from channel 36 to 40 while its access points stayed on 36, and a wireless access point couldn't link until both matched. 5 GHz now stays on the channel you set.
 - A mesh access point's Home page no longer shows an empty "Internet traffic" card; the main box's Mesh page shows each access point's traffic.
 - **Mesh access points blinked the red fibre alarm light**, though they don't use the fibre. It stays off now, as in Router mode.
 - **On a mesh access point, Wi-Fi name and password changes were undone within seconds** (they come from the main box). The Wi-Fi page now shows them read-only and says to change them on the main box; channel and width can still be set there.
