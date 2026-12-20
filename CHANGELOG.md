@@ -45,6 +45,7 @@ How this file is kept:
 - **Kernel modules for zapret and SQM:** NFQUEUE, CAKE and IFB are now included, so both can be installed. SQM only shapes traffic the hardware packet engine doesn't handle; turn offload off if you want it to shape everything ([#4](https://github.com/idiazraz/gn630v-alphawrt/issues/4)).
 
 ### Changed
+- **Phones move to the nearer box in a mesh.** A phone that stays on a far box (weaker than -70 dBm) while another box hears it at least 8 dB better is now asked to move there, and with fast roaming the move takes under a second. A phone that says no stays where it is. If no box is better, the box asks again only every 5 minutes, so phones at the edge of a single box don't keep scanning.
 - Mesh: access points set their clock from the main box, and the main box serves the time to the LAN (not the guest network or the internet side).
 - Mesh: access points take the main box's time zone, so their clocks and logs match it.
 - A new guest network is named "AlphaWRT <model>-Guest", without "2.4G".
