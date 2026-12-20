@@ -73,6 +73,8 @@ How this file is kept:
 - **Quick Setup is now one page.** After the first-time setup, Quick Setup shows every setting together with one Save, instead of walking through screen by screen. It no longer asks for a password: first-time setup asks only while the box has none.
 
 ### Fixed
+- Devices page: phones and laptops on a mesh access point's Wi-Fi now show as Wi-Fi on that access point (for example "Wi-Fi 5 GHz on AlphaWRT-GN630V-4D36"), with their signal and speed, instead of "Cable or other".
+- Mesh and Network pages: device names no longer end in ".lan".
 - Mesh: phones asking where they can roam now get the other boxes' Wi-Fi in the answer (802.11k). Band steering used to wipe that list every second.
 - The Fibre page's event log no longer fills with "light is weak: -40 dBm" when no fibre is plugged in, and stops writing those lines to flash every few minutes.
 - Mesh: after an access point's cable was plugged back in while it was on its wireless link, devices cabled to the main box sometimes couldn't reach that access point (or the devices behind it) until they were unplugged or the box restarted. The main box's switch kept sending their traffic to the wrong place; it now follows them to the cable.
