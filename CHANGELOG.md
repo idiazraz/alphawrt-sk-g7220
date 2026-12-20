@@ -12,6 +12,7 @@ How this file is kept:
 ## Unreleased
 
 ### Added
+- **Guest Wi-Fi on mesh access points.** Your guest network now reaches every access point, over cable or the wireless link. Guests still get their address and internet from the main box and can't reach your home network.
 - **Mesh access points carry your extra Wi-Fi names too** (Wi-Fi page, "More Wi-Fi names"), not just the main one, so devices on them keep Wi-Fi all over the house.
 - **Fast roaming (802.11r) in a mesh.** Once an access point has joined, phones move between the boxes without a full reconnect (calls and video don't drop). It's on by default; turn it off on the Mesh page if an old device can't join the Wi-Fi. A single box without access points doesn't use it.
 - **Backup internet from your phone.** Plug a phone (iPhone or Android, with USB tethering on) or a USB modem into the USB port: while the fibre is down the box uses its mobile data, and goes back to the fibre by itself when it returns. Home says "Internet through your phone", and the new Mobile page shows the phone and lets you choose backup, always or off. Not tested on an SK-G7220 yet.
@@ -43,6 +44,7 @@ How this file is kept:
 - **Kernel modules for zapret and SQM:** NFQUEUE, CAKE and IFB are now included, so both can be installed. SQM only shapes traffic the hardware packet engine doesn't handle; turn offload off if you want it to shape everything ([#4](https://github.com/idiazraz/gn630v-alphawrt/issues/4)).
 
 ### Changed
+- A new guest network is named "AlphaWRT <model>-Guest", without "2.4G".
 - On the Wi-Fi page, turning on "Same name and password on both bands" offers "AlphaWRT <model>" instead of the 2.4 GHz name.
 - The menu on the left shows its icons again.
 - **One Wi-Fi name by default:** with "Same name and password on both bands" on, Quick Setup now offers "AlphaWRT <model>" instead of the 2.4 GHz name with "2.4G" on the end.
