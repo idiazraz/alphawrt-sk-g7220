@@ -41,6 +41,7 @@ How this file is kept:
 - **Kernel modules for zapret and SQM:** NFQUEUE, CAKE and IFB are now included, so both can be installed. SQM only shapes traffic the hardware packet engine doesn't handle; turn offload off if you want it to shape everything ([#4](https://github.com/idiazraz/gn630v-alphawrt/issues/4)).
 
 ### Changed
+- The menu on the left shows its icons again.
 - **One Wi-Fi name by default:** with "Same name and password on both bands" on, Quick Setup now offers "AlphaWRT <model>" instead of the 2.4 GHz name with "2.4G" on the end.
 - 160 MHz is offered on the Wi-Fi page only where the radio supports it.
 - Quick Setup sets the box's time zone from the device you set it up on, in any country, with daylight saving where it applies. Before, only Malaysia got a time zone and every other box stayed on UTC.
