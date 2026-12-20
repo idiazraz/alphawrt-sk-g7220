@@ -41,6 +41,8 @@ How this file is kept:
 - **Kernel modules for zapret and SQM:** NFQUEUE, CAKE and IFB are now included, so both can be installed. SQM only shapes traffic the hardware packet engine doesn't handle; turn offload off if you want it to shape everything ([#4](https://github.com/idiazraz/gn630v-alphawrt/issues/4)).
 
 ### Changed
+- **One Wi-Fi name by default:** with "Same name and password on both bands" on, Quick Setup now offers "AlphaWRT <model>" instead of the 2.4 GHz name with "2.4G" on the end.
+- 160 MHz is offered on the Wi-Fi page only where the radio supports it.
 - Quick Setup sets the box's time zone from the device you set it up on, in any country, with daylight saving where it applies. Before, only Malaysia got a time zone and every other box stayed on UTC.
 - The Fibre page is hidden in Router and Mesh access point modes, where the fibre isn't used.
 - 5 GHz Wi-Fi now uses 80 MHz on channels 36-48 by default (was 160 MHz). At 160 MHz the box had to check for radar for a minute every time its Wi-Fi restarted or a mesh access point linked up, and 5 GHz was off meanwhile. Upgrading switches a 160 MHz setting to 80 MHz once; you can pick 160 MHz again on the Wi-Fi page.
@@ -61,6 +63,7 @@ How this file is kept:
 - **Quick Setup is now one page.** After the first-time setup, Quick Setup shows every setting together with one Save, instead of walking through screen by screen. It no longer asks for a password: first-time setup asks only while the box has none.
 
 ### Fixed
+- **Saving a page with nothing changed** no longer shows an error.
 - **Mesh: no more network flood when an access point's cable comes back.** If an access point was on its wireless link and its cable was plugged back in (or it started up with the cable in), both links could carry traffic at once and flood the network for up to a minute. Now a cable plugged into an access point that's on its wireless link is checked for a few seconds first: if it leads to the main box, the wireless link drops; if it's a computer or TV of its own, nothing changes.
 - Mesh page: an access point on the wireless link showed no traffic; its speed now comes from the Wi-Fi link's own counters.
 - Mesh: an access point that switched to its wireless link could show up twice on the main box's Mesh page, once as offline. It now keeps one identity, and an entry left from before merges by itself.
