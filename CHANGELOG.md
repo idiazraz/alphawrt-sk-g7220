@@ -123,7 +123,7 @@ How this file is kept:
 - **A VLAN the fibre provider tags with a priority now passes traffic.** Some OLTs list a VLAN with a priority attached even when they only check the VLAN number; untagged-priority traffic on it was dropped, so a voice VLAN never got an address ([#7](https://github.com/idiazraz/gn630v-alphawrt/issues/7)).
 
 ### Known issues
-- Mesh: pairing over the air needs the new box within reach of the main box (afterwards it can link through an access point). Guest Wi-Fi isn't available on an access point.
+- Mesh: pairing over the air needs the new box within reach of the main box (afterwards it can link through an access point).
 - The new base has not been tested on the Black or on a live fibre line yet. Until it has, stay on the current release on the router you rely on.
 - The TEL (phone) port doesn't work yet: its chip isn't identified.
 - Combo and Bridge modes don't get hardware-offloaded bridging yet.
