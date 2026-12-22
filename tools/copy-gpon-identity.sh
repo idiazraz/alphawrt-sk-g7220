@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Razman Zaidi
 # Copy the GPON identity from the GN630V to the SK-G7220 Black. xpon.agent reads
 # /etc/config/xpon, not omci, and the OLT also checks the OMCC version.
 # Run it yourself: it asks for each board's root password and prints no values.

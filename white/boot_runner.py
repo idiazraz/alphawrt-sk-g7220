@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Razman Zaidi
 """SK-G7220 automated RAM-boot runner.
 Resilient event-driven runner that catches U-Boot, authenticates,
 and boots OpenWrt + custom PCIe Gen3 DTB into RAM.

@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Razman Zaidi
 # One-shot RAM-boot runner for Skyworth SK-G7220 Black
 # Usage: sudo ./tools/run_ramboot.sh [/dev/cu.usbserial-0001]
 set -e

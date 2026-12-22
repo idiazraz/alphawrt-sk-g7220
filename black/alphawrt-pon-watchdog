@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Razman Zaidi
 # Last-resort recovery, checked every minute.
 # - Fibre (issues 0030, 0047): after a short loss of signal the box can stay out
 #   of O5 for hours with the light back, and only a cold boot got it back. With

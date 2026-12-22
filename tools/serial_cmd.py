@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Razman Zaidi
 """Run a command on the SK-G7220 OpenWrt serial console and return output cleanly."""
 import os, sys, select, termios, time
 

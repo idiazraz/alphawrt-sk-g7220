@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Razman Zaidi
 import os, sys, time, uuid
 
 SERIAL_PORT = "/dev/cu.usbserial-1120"

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Razman Zaidi
 """Offline check of an SK-G7220 Black tclinux image, the way stock reads it.
 
 Checks the HDRs header (magic, CRC-32/JAMCRC, model) that blapi_cmd image_check

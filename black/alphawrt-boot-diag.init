@@ -1,4 +1,6 @@
 #!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Razman Zaidi
 # Test images: 150 s after boot, save the state LAN1, the WAN PHY and the fibre
 # depend on into /root/boot-diag/ (last 3 boots). Local only: the kernel log
 # holds per-unit data, so the files are root-only.
