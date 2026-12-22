@@ -11,7 +11,12 @@ How this file is kept:
 
 ## Unreleased
 
+### Added
+- **TR-069, read-only, on by default: your ISP's app can show the fibre again.** The box reports the fibre signal, optics temperature and connected devices to the ISP's management server and refuses anything the ISP tries to change (settings, firmware updates, reboots, factory resets). The TR-069 VLAN and server come from the Quick Setup preset (Unifi: VLAN 209), the ISP's OLT or DHCP; Advanced > Services > TR-069 shows where each came from, lets you set them, and turns it off. It stays off on TIME while the box stands in for TIME's Huawei. Contributed by marfillaster ([#19](https://github.com/idiazraz/gn630v-alphawrt/issues/19)). Tested on one GN630V; not yet on this model. See [TR-069.md](https://github.com/idiazraz/gn630v-alphawrt/blob/main/docs/TR-069.md).
+- **ISP management card on the Fibre page.** Shows whether TR-069 is talking to your ISP, its VLAN and server address and where each came from, and the last 20 changes the ISP tried to make, all refused (only what it tried to change is kept, never the values). Turn it off, or set the VLAN, server address and logins, from the same card.
+
 ### Fixed
+- The project link in the footer and on the login page now opens the SK-G7220's own GitHub page, not the GN630V's.
 - **Wi-Fi chip hanging after a day or two (not proven yet).** Newer upstream Wi-Fi driver fixes are in: the driver waits longer before it decides the chip has stopped answering, which is what used to start the endless reset loop, and it handles commands lost during a reset better. If the chip does need a full reset, the box now also stops and restarts the network processor that shares the Wi-Fi chip's buffers, which the driver used to skip. No box has run this long enough to say it's cured. If the chip still hangs, the box saves the logs and restarts itself, as in 0.7.0. ([#6](https://github.com/idiazraz/alphawrt-sk-g7220/issues/6))
 
 ### Known issues
