@@ -1,0 +1,223 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idiazraz <100824525+idiazraz@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 09:04:23 +0800
+Subject: [PATCH] mt76: mt7996: stop and restart the NPU in a full reset
+
+Our own change, not an upstream backport. The full chip reset of the
+SK-G7220's MT7992 ignores the NPU, which the smaller L1 recovery stops and
+sets up again. Do the same in the full reset, so it has a chance to bring
+Wi-Fi back without a reboot.
+
+Limit: compiled only. Not yet tested on hardware.
+---
+ package/kernel/mt76/Makefile                  |   2 +-
+ ...-and-restart-the-NPU-in-a-full-reset.patch | 187 ++++++++++++++++++
+ 2 files changed, 188 insertions(+), 1 deletion(-)
+ create mode 100644 package/kernel/mt76/patches/003-mt7996-stop-and-restart-the-NPU-in-a-full-reset.patch
+
+diff --git a/package/kernel/mt76/Makefile b/package/kernel/mt76/Makefile
+index 78b4fdd..80b8e4a 100644
+--- a/package/kernel/mt76/Makefile
++++ b/package/kernel/mt76/Makefile
+@@ -1,7 +1,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=mt76
+-PKG_RELEASE:=4
++PKG_RELEASE:=5
+ 
+ PKG_LICENSE:=BSD-3-Clause-Clear
+ PKG_LICENSE_FILES:=
+diff --git a/package/kernel/mt76/patches/003-mt7996-stop-and-restart-the-NPU-in-a-full-reset.patch b/package/kernel/mt76/patches/003-mt7996-stop-and-restart-the-NPU-in-a-full-reset.patch
+new file mode 100644
+index 0000000..97e3d32
+--- /dev/null
++++ b/package/kernel/mt76/patches/003-mt7996-stop-and-restart-the-NPU-in-a-full-reset.patch
+@@ -0,0 +1,187 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: idiazraz <100824525+idiazraz@users.noreply.github.com>
++Date: Tue, 22 Dec 2026 09:00:02 +0800
++Subject: [PATCH] wifi: mt76: mt7996: stop and restart the NPU in a full reset
++
++The L1 recovery stops the NPU before it resets the rings and sets it up
++again afterwards. The full chip reset does neither: the NPU keeps polling
++rings that are being reset and may write to buffers that were freed, and
++the rings are left with the host addresses, so the NPU has no ring to work
++on even when the firmware loads again.
++
++Stop the NPU at the start of every restart round, set up RRO and the NPU
++again once the firmware runs, and leave the RRO and tx-free NAPIs alone as
++the L1 recovery does. Remember whether the NPU runs, so that a second round
++does not stop it twice.
++
++Limit: written from reading the driver. Not yet tested on hardware.
++---
++ mt7996/mac.c    | 27 +++++++++++++++++++++++++++
++ mt7996/mt7996.h |  7 +++++++
++ mt7996/npu.c    | 37 +++++++++++++++++++++++++------------
++ 3 files changed, 59 insertions(+), 12 deletions(-)
++
++diff --git a/mt7996/mac.c b/mt7996/mac.c
++index 5ccc0f97..d77ebcce 100644
++--- a/mt7996/mac.c
+++++ b/mt7996/mac.c
++@@ -2328,6 +2328,11 @@ mt7996_mac_restart(struct mt7996_dev *dev)
++ 	int i, ret;
++ 
++ 	mt7996_wed_stop(dev);
+++	/* The NPU polls the rings and writes to their buffers, so stop it
+++	 * before either is reset. Every round needs this: an earlier one may
+++	 * have failed after the NPU was started again.
+++	 */
+++	__mt7996_npu_hw_stop(dev);
++ 
++ 	if (dev->hif2) {
++ 		mt76_wr(dev, MT_INT1_MASK_CSR, 0x0);
++@@ -2356,6 +2361,13 @@ mt7996_mac_restart(struct mt7996_dev *dev)
++ 		    mt76_queue_is_wed_rro(&mdev->q_rx[i]))
++ 			continue;
++ 
+++		if (mt76_npu_device_active(mdev) &&
+++		    mt76_queue_is_wed_rro(&mdev->q_rx[i]))
+++			continue;
+++
+++		if (mt76_queue_is_npu_txfree(&mdev->q_rx[i]))
+++			continue;
+++
++ 		if (mdev->q_rx[i].ndesc)
++ 			napi_disable(&dev->mt76.napi[i]);
++ 	}
++@@ -2372,6 +2384,13 @@ mt7996_mac_restart(struct mt7996_dev *dev)
++ 		    mt76_queue_is_wed_rro(&mdev->q_rx[i]))
++ 			continue;
++ 
+++		if (mt76_npu_device_active(mdev) &&
+++		    mt76_queue_is_wed_rro(&mdev->q_rx[i]))
+++			continue;
+++
+++		if (mt76_queue_is_npu_txfree(&mdev->q_rx[i]))
+++			continue;
+++
++ 		if (mdev->q_rx[i].ndesc) {
++ 			napi_enable(&dev->mt76.napi[i]);
++ 			local_bh_disable();
++@@ -2425,6 +2444,14 @@ mt7996_mac_restart(struct mt7996_dev *dev)
++ 				     MT_INT_TX_RX_DONE_EXT);
++ 	}
++ 
+++	if (mt76_npu_device_active(mdev)) {
+++		/* program RRO again after the wfsys reset, like WED above */
+++		mt7996_rro_hw_init(dev);
+++		ret = __mt7996_npu_hw_init(dev);
+++		if (ret)
+++			goto out;
+++	}
+++
++ 	/* set the necessary init items */
++ 	ret = mt7996_mcu_set_eeprom(dev);
++ 	if (ret)
++diff --git a/mt7996/mt7996.h b/mt7996/mt7996.h
++index d8753265..5b04f351 100644
++--- a/mt7996/mt7996.h
+++++ b/mt7996/mt7996.h
++@@ -567,6 +567,7 @@ struct mt7996_dev {
++ 	} wed_rro;
++ 
++ 	dma_addr_t npu_txd_addr[2 * MT7996_NPU_TXD_SIZE];
+++	bool npu_running;
++ 
++ 	bool ibf;
++ 	u8 fw_debug_wm;
++@@ -1068,6 +1069,7 @@ void mt7996_dma_rro_start(struct mt7996_dev *dev);
++ #ifdef CONFIG_MT7996_NPU
++ int __mt7996_npu_hw_init(struct mt7996_dev *dev);
++ int mt7996_npu_hw_init(struct mt7996_dev *dev);
+++int __mt7996_npu_hw_stop(struct mt7996_dev *dev);
++ int mt7996_npu_hw_stop(struct mt7996_dev *dev);
++ int mt7996_npu_rx_queues_init(struct mt7996_dev *dev);
++ #else
++@@ -1081,6 +1083,11 @@ static inline int mt7996_npu_hw_init(struct mt7996_dev *dev)
++ 	return 0;
++ }
++ 
+++static inline int __mt7996_npu_hw_stop(struct mt7996_dev *dev)
+++{
+++	return 0;
+++}
+++
++ static inline int mt7996_npu_hw_stop(struct mt7996_dev *dev)
++ {
++ 	return 0;
++diff --git a/mt7996/npu.c b/mt7996/npu.c
++index 3fb9f39c..2da30149 100644
++--- a/mt7996/npu.c
+++++ b/mt7996/npu.c
++@@ -522,6 +522,9 @@ int __mt7996_npu_hw_init(struct mt7996_dev *dev)
++ 	if (!npu)
++ 		return 0;
++ 
+++	/* A partial init needs a stop too */
+++	dev->npu_running = true;
+++
++ 	err = mt7996_npu_offload_init(dev, npu);
++ 	if (err)
++ 		return err;
++@@ -591,22 +594,20 @@ int mt7996_npu_hw_init(struct mt7996_dev *dev)
++ 	return err;
++ }
++ 
++-int mt7996_npu_hw_stop(struct mt7996_dev *dev)
+++int __mt7996_npu_hw_stop(struct mt7996_dev *dev)
++ {
++ 	struct airoha_npu *npu;
++ 	int i, err = 0;
++ 	u32 info;
++ 
++-	mutex_lock(&dev->mt76.mutex);
++-
++ 	npu = rcu_dereference_protected(dev->mt76.mmio.npu, &dev->mt76.mutex);
++-	if (!npu)
++-		goto unlock;
+++	if (!npu || !dev->npu_running)
+++		return 0;
++ 
++ 	err = mt76_npu_send_msg(npu, 4, WLAN_FUNC_SET_WAIT_INODE_TXRX_REG_ADDR,
++ 				0, GFP_KERNEL);
++ 	if (err)
++-		goto unlock;
+++		return err;
++ 
++ 	for (i = 0; i < 10; i++) {
++ 		err = mt76_npu_get_msg(npu, 3, WLAN_FUNC_GET_WAIT_NPU_INFO,
++@@ -618,13 +619,25 @@ int mt7996_npu_hw_stop(struct mt7996_dev *dev)
++ 		usleep_range(10000, 15000);
++ 	}
++ 
++-	if (!err)
++-		err = mt76_npu_send_msg(npu, 6,
++-					WLAN_FUNC_SET_WAIT_INODE_TXRX_REG_ADDR,
++-					0, GFP_KERNEL);
++-	else
+++	if (err) {
++ 		dev_err(dev->mt76.dev, "npu stop failed\n");
++-unlock:
+++		return err;
+++	}
+++
+++	err = mt76_npu_send_msg(npu, 6, WLAN_FUNC_SET_WAIT_INODE_TXRX_REG_ADDR,
+++				0, GFP_KERNEL);
+++	if (!err)
+++		dev->npu_running = false;
+++
+++	return err;
+++}
+++
+++int mt7996_npu_hw_stop(struct mt7996_dev *dev)
+++{
+++	int err;
+++
+++	mutex_lock(&dev->mt76.mutex);
+++	err = __mt7996_npu_hw_stop(dev);
++ 	mutex_unlock(&dev->mt76.mutex);
++ 
++ 	return err;

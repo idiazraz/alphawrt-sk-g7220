@@ -9,6 +9,14 @@ How this file is kept:
 - The groups are **Added**, **Changed**, **Fixed** and **Known issues**. Lines say what the user sees, not how the code does it. A line ends with the GitHub issue it closes, if any.
 - At a release, **Unreleased** becomes `## <version> (<date>)`, and the release notes' "What's new" section is copied from it.
 
+## Unreleased
+
+### Fixed
+- **Wi-Fi chip hanging after a day or two (not proven yet).** Newer upstream Wi-Fi driver fixes are in: the driver waits longer before it decides the chip has stopped answering, which is what used to start the endless reset loop, and it handles commands lost during a reset better. If the chip does need a full reset, the box now also stops and restarts the network processor that shares the Wi-Fi chip's buffers, which the driver used to skip. No box has run this long enough to say it's cured. If the chip still hangs, the box saves the logs and restarts itself, as in 0.7.0. ([#6](https://github.com/idiazraz/alphawrt-sk-g7220/issues/6))
+
+### Known issues
+- The new full reset of the Wi-Fi chip hasn't been tried on a real SK-G7220 yet. If the driver reports that it failed, the box restarts itself (at most once an hour). If Wi-Fi stays down and the box doesn't restart, save `dmesg` and `logread`, then power-cycle it.
+
 ## 0.7.0 (2026-12-20)
 
 ### Added

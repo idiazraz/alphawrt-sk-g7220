@@ -1,0 +1,1241 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idiazraz <100824525+idiazraz@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 08:48:48 +0800
+Subject: [PATCH] mt76: mt7996: backport the MCU timeout and reset fixes
+
+The MT7992 can stop answering an MCU command. The driver then resets the
+whole chip, and on the SK-G7220 that reset has never been seen to work, so
+Wi-Fi and the network service hang until a reboot.
+
+Backport from openwrt/mt76 (2026-11-18 to 2026-11-26), on the 2026-10-28 pin:
+- 461aea7a: no 2 s timeout for STA_REC and BSS_INFO, the usual first failure
+- a801adb0: NPU RX reassembly across NAPI polls
+- c8eca806: stop WED before a full reset (no effect here: this board uses the NPU, not WED)
+- 07a4dccd 6362ceba d33e3f3e 6c63b007 2844a978 90dedf94: handling of commands
+  lost in a reset
+- 7dbec475 39e75463 6e50dcb8 981ca880: needed by those
+
+A backport rather than a newer pin: the airoha mt76 patches here don't apply
+to the November tree. Drop this when the pin moves past 2026-11-26.
+---
+ package/kernel/mt76/Makefile                  |   2 +-
+ ...x-RX-packet-reassembly-across-NAPI-p.patch | 182 ++++++++++++++++++
+ ...-return-a-negative-error-for-a-firmw.patch |  39 ++++
+ ...-use-the-default-timeout-for-STA_REC.patch |  35 ++++
+ ...-stop-WED-before-the-DMA-reset-of-a-.patch | 138 +++++++++++++
+ ...n-MCU-command-started-during-an-MCU-.patch |  59 ++++++
+ ...-mark-an-MCU-command-that-only-reads.patch |  62 ++++++
+ ...retry-only-an-MCU-command-that-reads.patch |  47 +++++
+ ...-an-MCU-command-whose-outcome-is-unk.patch |  67 +++++++
+ ...-mark-the-MCU-commands-that-only-rea.patch | 122 ++++++++++++
+ ...-reset-after-an-MCU-reset-lost-a-sta.patch | 166 ++++++++++++++++
+ ...-hold-the-mutex-across-the-thermal-p.patch |  39 ++++
+ ...-wait-for-the-answer-of-each-state-c.patch |  99 ++++++++++
+ ...-reset-on-an-MCU-timeout-only-once-t.patch |  46 +++++
+ 14 files changed, 1102 insertions(+), 1 deletion(-)
+ create mode 100644 package/kernel/mt76/patches/001-01-npu-fix-RX-packet-reassembly-across-NAPI-p.patch
+ create mode 100644 package/kernel/mt76/patches/001-02-mt7996-return-a-negative-error-for-a-firmw.patch
+ create mode 100644 package/kernel/mt76/patches/001-03-mt7996-use-the-default-timeout-for-STA_REC.patch
+ create mode 100644 package/kernel/mt76/patches/001-04-mt7996-stop-WED-before-the-DMA-reset-of-a-.patch
+ create mode 100644 package/kernel/mt76/patches/001-05-fail-an-MCU-command-started-during-an-MCU-.patch
+ create mode 100644 package/kernel/mt76/patches/001-06-mark-an-MCU-command-that-only-reads.patch
+ create mode 100644 package/kernel/mt76/patches/001-07-retry-only-an-MCU-command-that-reads.patch
+ create mode 100644 package/kernel/mt76/patches/001-08-report-an-MCU-command-whose-outcome-is-unk.patch
+ create mode 100644 package/kernel/mt76/patches/001-09-mt7996-mark-the-MCU-commands-that-only-rea.patch
+ create mode 100644 package/kernel/mt76/patches/001-10-mt7996-reset-after-an-MCU-reset-lost-a-sta.patch
+ create mode 100644 package/kernel/mt76/patches/001-11-mt7996-hold-the-mutex-across-the-thermal-p.patch
+ create mode 100644 package/kernel/mt76/patches/001-12-mt7996-wait-for-the-answer-of-each-state-c.patch
+ create mode 100644 package/kernel/mt76/patches/001-13-mt7996-reset-on-an-MCU-timeout-only-once-t.patch
+
+diff --git a/package/kernel/mt76/Makefile b/package/kernel/mt76/Makefile
+index df4cb01..4b828e1 100644
+--- a/package/kernel/mt76/Makefile
++++ b/package/kernel/mt76/Makefile
+@@ -1,7 +1,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=mt76
+-PKG_RELEASE:=2
++PKG_RELEASE:=3
+ 
+ PKG_LICENSE:=BSD-3-Clause-Clear
+ PKG_LICENSE_FILES:=
+diff --git a/package/kernel/mt76/patches/001-01-npu-fix-RX-packet-reassembly-across-NAPI-p.patch b/package/kernel/mt76/patches/001-01-npu-fix-RX-packet-reassembly-across-NAPI-p.patch
+new file mode 100644
+index 0000000..8e4454b
+--- /dev/null
++++ b/package/kernel/mt76/patches/001-01-npu-fix-RX-packet-reassembly-across-NAPI-p.patch
+@@ -0,0 +1,182 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Lorenzo Bianconi <lorenzo@kernel.org>
++Date: Tue, 17 Nov 2026 14:43:46 +0100
++Subject: [PATCH] wifi: mt76: npu: fix RX packet reassembly across NAPI polls
++
++mt76_npu_dequeue() builds an skb from the descriptors that make up a
++single NPU RX packet. When a packet spans multiple descriptors and not
++all of them are ready yet, the function frees the partially built skb
++and returns NULL without advancing q->tail. The descriptors already
++consumed are then processed again on the next NAPI poll, even though
++their buffers have already been handed to the skb and recycled, leading
++to a use-after-free/double-free and possible memory corruption.
++
++Rework RX processing to keep the partially built skb and the number of
++outstanding fragments across polls: store the skb in q->rx_head and the
++remaining fragment count in the new q->pending field. The new
++mt76_npu_rx_process_entry() consumes a whole packet, resuming a
++previously started one if needed, and advances q->tail for every
++consumed descriptor. Only fully received packets are passed up the
++stack.
++
++Release any pending skb in mt76_npu_queue_cleanup() and add the missing
++DMA read barrier before accessing the descriptor length and info.
++
++Fixes: 7fb554b1b623 ("wifi: mt76: Introduce the NPU generic layer")
++Tested-by: Florian Maurer <fmaurer@disroot.org>
++Signed-off-by: Lorenzo Bianconi <lorenzo@kernel.org>
++Link: https://patch.msgid.link/20261117-mt76-npu-fixes-v1-1-11bf744747f2@kernel.org
++Signed-off-by: Felix Fietkau <nbd@nbd.name>
++(cherry picked from commit a801adb009f70cde062de22976d4d6c7dc13daa8)
++---
++ mt76.h |  1 +
++ npu.c  | 88 +++++++++++++++++++++++++++++++++-------------------------
++ 2 files changed, 51 insertions(+), 38 deletions(-)
++
++diff --git a/mt76.h b/mt76.h
++index 7866ccaf71..b5c82af971 100644
++--- a/mt76.h
+++++ b/mt76.h
++@@ -257,6 +257,7 @@ struct mt76_queue {
++ 	int ndesc;
++ 	int queued;
++ 	int buf_size;
+++	int pending;
++ 	bool stopped;
++ 	bool blocked;
++ 
++diff --git a/npu.c b/npu.c
++index dd954df90c..c516935287 100644
++--- a/npu.c
+++++ b/npu.c
++@@ -56,61 +56,81 @@ void mt76_npu_queue_cleanup(struct mt76_dev *dev, struct mt76_queue *q)
++ 		q->tail = (q->tail + 1) % q->ndesc;
++ 		q->queued--;
++ 	}
+++	if (q->rx_head) {
+++		dev_kfree_skb(q->rx_head);
+++		q->rx_head = NULL;
+++		q->pending = 0;
+++	}
++ 	spin_unlock_bh(&q->lock);
++ }
++ 
++-static struct sk_buff *mt76_npu_dequeue(struct mt76_dev *dev,
++-					struct mt76_queue *q,
++-					u32 *info)
+++static int mt76_npu_rx_process_entry(struct napi_struct *napi)
++ {
+++	struct mt76_dev *dev = mt76_priv(napi->dev);
+++	enum mt76_rxq_id qid = napi - dev->napi;
+++	struct mt76_queue *q = &dev->q_rx[qid];
++ 	struct airoha_npu_rx_dma_desc *desc = (void *)q->desc;
++-	int i, nframes, index = q->tail;
++-	struct sk_buff *skb = NULL;
+++	int nframes = q->pending;
+++	u32 info = 0;
+++
+++	do {
+++		struct mt76_queue_entry *e = &q->entry[q->tail];
+++		u32 ctrl = READ_ONCE(desc[q->tail].ctrl);
+++		int len;
++ 
++-	nframes = FIELD_GET(NPU_RX_DMA_PKT_COUNT_MASK, desc[index].info);
++-	nframes = max_t(int, nframes, 1);
+++		if (!q->queued) {
+++			q->pending = nframes;
+++			return -EBUSY;
+++		}
++ 
++-	for (i = 0; i < nframes; i++) {
++-		struct mt76_queue_entry *e = &q->entry[index];
++-		int len = FIELD_GET(NPU_RX_DMA_DESC_CUR_LEN_MASK,
++-				    desc[index].ctrl);
+++		if (!FIELD_GET(NPU_RX_DMA_DESC_DONE_MASK, ctrl)) {
+++			q->pending = nframes;
+++			return -EBUSY;
+++		}
++ 
++-		if (!FIELD_GET(NPU_RX_DMA_DESC_DONE_MASK, desc[index].ctrl)) {
++-			dev_kfree_skb(skb);
++-			return NULL;
+++		dma_rmb();
+++		len = FIELD_GET(NPU_RX_DMA_DESC_CUR_LEN_MASK, ctrl);
+++		info = desc[q->tail].info;
+++		if (nframes == q->pending && !nframes) {
+++			nframes = FIELD_GET(NPU_RX_DMA_PKT_COUNT_MASK, info);
+++			nframes = max_t(int, nframes, 1);
++ 		}
++ 
++ 		dma_sync_single_for_cpu(dev->dma_dev, e->dma_addr[0],
++ 					e->dma_len[0],
++ 					page_pool_get_dma_dir(q->page_pool));
++ 
++-		if (!skb) {
++-			skb = napi_build_skb(e->buf, q->buf_size);
++-			if (!skb)
++-				return NULL;
+++		if (!q->rx_head) {
+++			q->rx_head = napi_build_skb(e->buf, q->buf_size);
+++			if (!q->rx_head)
+++				return -ENOMEM;
++ 
++-			__skb_put(skb, len);
++-			skb_reset_mac_header(skb);
++-			skb_mark_for_recycle(skb);
+++			__skb_put(q->rx_head, len);
+++			skb_reset_mac_header(q->rx_head);
+++			skb_mark_for_recycle(q->rx_head);
++ 		} else {
++-			struct skb_shared_info *shinfo = skb_shinfo(skb);
+++			struct skb_shared_info *shinfo = skb_shinfo(q->rx_head);
++ 			struct page *page = virt_to_head_page(e->buf);
++ 			int nr_frags = shinfo->nr_frags;
++ 
++ 			if (nr_frags < ARRAY_SIZE(shinfo->frags))
++-				skb_add_rx_frag(skb, nr_frags, page,
+++				skb_add_rx_frag(q->rx_head, nr_frags, page,
++ 						e->buf - page_address(page),
++ 						len, q->buf_size);
++ 		}
++ 
++-		*info = desc[index].info;
++-		index = (index + 1) % q->ndesc;
++-	}
++-	q->tail = index;
++-	q->queued -= i;
+++		q->tail = (q->tail + 1) % q->ndesc;
+++		q->queued--;
+++	} while (--nframes > 0);
+++
+++	dev->drv->rx_skb(dev, qid, q->rx_head, &info);
+++	mt76_rx_poll_complete(dev, qid, napi);
+++	q->rx_head = NULL;
+++	q->pending = 0;
+++
++ 	Q_WRITE(q, dma_idx, q->tail);
++ 
++-	return skb;
+++	return 0;
++ }
++ 
++ void mt76_npu_check_ppe(struct mt76_dev *dev, struct sk_buff *skb,
++@@ -155,18 +175,10 @@ static int mt76_npu_rx_poll(struct napi_struct *napi, int budget)
++ 		goto out;
++ 
++ 	while (done < budget) {
++-		struct sk_buff *skb;
++-		u32 info = 0;
++-
++-		skb = mt76_npu_dequeue(dev, &dev->q_rx[qid], &info);
++-		if (!skb)
+++		if (mt76_npu_rx_process_entry(napi))
++ 			break;
++-
++-		dev->drv->rx_skb(dev, qid, skb, &info);
++-		mt76_rx_poll_complete(dev, qid, napi);
++ 		done++;
++ 	}
++-
++ 	mt76_npu_fill_rx_queue(dev, &dev->q_rx[qid]);
++ out:
++ 	if (done < budget && napi_complete(napi))
+diff --git a/package/kernel/mt76/patches/001-02-mt7996-return-a-negative-error-for-a-firmw.patch b/package/kernel/mt76/patches/001-02-mt7996-return-a-negative-error-for-a-firmw.patch
+new file mode 100644
+index 0000000..7543d7a
+--- /dev/null
++++ b/package/kernel/mt76/patches/001-02-mt7996-return-a-negative-error-for-a-firmw.patch
+@@ -0,0 +1,39 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Felix Fietkau <nbd@nbd.name>
++Date: Tue, 17 Nov 2026 19:01:17 +0100
++Subject: [PATCH] wifi: mt76: mt7996: return a negative error for a firmware
++ status
++
++mt7996_mcu_parse_response() returns the status of a UNI event as a
++positive value. Callers that test for a negative return take a firmware
++failure as success, and callers that pass the value on hand a positive
++error to mac80211 and nl80211, which leaves hostapd waiting for a
++further netlink reply.
++
++Return -EREMOTEIO for a non-zero firmware status.
++
++Fixes: 98686cd21624 ("wifi: mt76: mt7996: add driver for MediaTek Wi-Fi 7 (802.11be) devices")
++Link: https://patch.msgid.link/20261117180134.2940930-2-nbd@nbd.name
++Signed-off-by: Felix Fietkau <nbd@nbd.name>
++(cherry picked from commit 39e754636c1d8aaab41e9864bdb39832726bb29c)
++---
++ mt7996/mcu.c | 3 ++-
++ 1 file changed, 2 insertions(+), 1 deletion(-)
++
++diff --git a/mt7996/mcu.c b/mt7996/mcu.c
++index 5de535f842..859ecad779 100644
++--- a/mt7996/mcu.c
+++++ b/mt7996/mcu.c
++@@ -258,10 +258,11 @@ mt7996_mcu_parse_response(struct mt76_dev *mdev, int cmd,
++ 
++ 		skb_pull(skb, sizeof(*rxd));
++ 		event = (struct mt7996_mcu_uni_event *)skb->data;
++-		ret = le32_to_cpu(event->status);
++ 		/* skip invalid event */
++ 		if (mcu_cmd != le16_to_cpu(event->cid))
++ 			ret = -EAGAIN;
+++		else if (le32_to_cpu(event->status))
+++			ret = -EREMOTEIO;
++ 	} else {
++ 		skb_pull(skb, sizeof(struct mt7996_mcu_rxd));
++ 	}
+diff --git a/package/kernel/mt76/patches/001-03-mt7996-use-the-default-timeout-for-STA_REC.patch b/package/kernel/mt76/patches/001-03-mt7996-use-the-default-timeout-for-STA_REC.patch
+new file mode 100644
+index 0000000..a51ade9
+--- /dev/null
++++ b/package/kernel/mt76/patches/001-03-mt7996-use-the-default-timeout-for-STA_REC.patch
+@@ -0,0 +1,35 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Felix Fietkau <nbd@nbd.name>
++Date: Tue, 17 Nov 2026 19:01:18 +0100
++Subject: [PATCH] wifi: mt76: mt7996: use the default timeout for STA_REC and
++ BSS_INFO
++
++mt7996_mcu_set_timeout() gives STA_REC_UPDATE and BSS_INFO_UPDATE a
++timeout of 2 seconds. Their payload grows with the beacon templates of
++MBSS and MLD configurations, the firmware can take longer to process
++them, and an MCU timeout resets the device.
++
++Use the default timeout for both commands.
++
++Fixes: beb01caa570c ("wifi: mt76: mt7996: decrease timeout for commonly issued MCU commands")
++Reviewed-by: Lorenzo Bianconi <lorenzo@kernel.org>
++Link: https://patch.msgid.link/20261117180134.2940930-3-nbd@nbd.name
++Signed-off-by: Felix Fietkau <nbd@nbd.name>
++(cherry picked from commit 461aea7afc68130476017f55f2aad9378e9c98cd)
++---
++ mt7996/mcu.c | 2 --
++ 1 file changed, 2 deletions(-)
++
++diff --git a/mt7996/mcu.c b/mt7996/mcu.c
++index 859ecad779..113b63f392 100644
++--- a/mt7996/mcu.c
+++++ b/mt7996/mcu.c
++@@ -282,8 +282,6 @@ mt7996_mcu_set_timeout(struct mt76_dev *mdev, int cmd)
++ 	case MCU_UNI_CMD_THERMAL:
++ 	case MCU_UNI_CMD_TWT:
++ 	case MCU_UNI_CMD_GET_MIB_INFO:
++-	case MCU_UNI_CMD_STA_REC_UPDATE:
++-	case MCU_UNI_CMD_BSS_INFO_UPDATE:
++ 		mdev->mcu.timeout = 2 * HZ;
++ 		return;
++ 	case MCU_UNI_CMD_EFUSE_CTRL:
+diff --git a/package/kernel/mt76/patches/001-04-mt7996-stop-WED-before-the-DMA-reset-of-a-.patch b/package/kernel/mt76/patches/001-04-mt7996-stop-WED-before-the-DMA-reset-of-a-.patch
+new file mode 100644
+index 0000000..bbb73fe
+--- /dev/null
++++ b/package/kernel/mt76/patches/001-04-mt7996-stop-WED-before-the-DMA-reset-of-a-.patch
+@@ -0,0 +1,138 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Felix Fietkau <nbd@nbd.name>
++Date: Tue, 17 Nov 2026 19:01:22 +0100
++Subject: [PATCH] wifi: mt76: mt7996: stop WED before the DMA reset of a full
++ reset
++
++Unlike the L1 SER path, mt7996_mac_restart() resets the WFSYS while the
++attached WEDs still access it over PCIe. Their reads during the reset
++get no completion, and MT7988 reports uncorrectable PCIe completion
++timeouts on both root ports.
++
++Stop both WEDs at the start of the restart, and disable the WED
++interrupt agent and wait for it to go idle before the WFSYS reset. The
++other agents stay enabled, since TX through WED stops after the restart
++otherwise.
++
++Fixes: 83eafc9251d6 ("wifi: mt76: mt7996: add wed tx support")
++Reviewed-by: Lorenzo Bianconi <lorenzo@kernel.org>
++Link: https://patch.msgid.link/20261117180134.2940930-7-nbd@nbd.name
++Signed-off-by: Felix Fietkau <nbd@nbd.name>
++(cherry picked from commit c8eca80603dd9e2aad3f3f7d672f5e3d69589557)
++---
++ mt7996/dma.c  | 25 ++++++++++++++++++++++++-
++ mt7996/mac.c  | 19 +++++++++++++------
++ mt7996/regs.h |  5 +++++
++ 3 files changed, 42 insertions(+), 7 deletions(-)
++
++diff --git a/mt7996/dma.c b/mt7996/dma.c
++index 3d9353811a..4450d35e94 100644
++--- a/mt7996/dma.c
+++++ b/mt7996/dma.c
++@@ -3,6 +3,7 @@
++  * Copyright (C) 2022 MediaTek Inc.
++  */
++ 
+++#include <linux/iopoll.h>
++ #include "mt7996.h"
++ #include "../dma.h"
++ #include "mac.h"
++@@ -957,6 +958,25 @@ int mt7996_dma_init(struct mt7996_dev *dev)
++ 	return 0;
++ }
++ 
+++static void
+++mt7996_wed_int_agent_disable(struct mt7996_dev *dev,
+++			     struct mtk_wed_device *wed)
+++{
+++	u32 val;
+++
+++	if (!mtk_wed_device_active(wed))
+++		return;
+++
+++	val = mtk_wed_device_reg_read(wed, MT_WED_CTRL);
+++	mtk_wed_device_reg_write(wed, MT_WED_CTRL,
+++				 val & ~MT_WED_CTRL_WPDMA_INT_AGENT_EN);
+++
+++	if (read_poll_timeout(mtk_wed_device_reg_read, val,
+++			      !(val & MT_WED_CTRL_WPDMA_INT_AGENT_BUSY),
+++			      100, 20000, false, wed, MT_WED_CTRL))
+++		dev_warn(dev->mt76.dev, "WED interrupt agent still busy\n");
+++}
+++
++ void mt7996_dma_reset(struct mt7996_dev *dev, bool force)
++ {
++ 	struct mt76_phy *phy2 = dev->mt76.phys[MT_BAND1];
++@@ -996,8 +1016,11 @@ void mt7996_dma_reset(struct mt7996_dev *dev, bool force)
++ 		mt7996_rro_msdu_page_map_free(dev);
++ 
++ 	/* reset wfsys */
++-	if (force)
+++	if (force) {
+++		mt7996_wed_int_agent_disable(dev, &dev->mt76.mmio.wed_hif2);
+++		mt7996_wed_int_agent_disable(dev, &dev->mt76.mmio.wed);
++ 		mt7996_wfsys_reset(dev);
+++	}
++ 
++ 	if (dev->hif2 && mtk_wed_device_active(&dev->mt76.mmio.wed_hif2))
++ 		mtk_wed_device_dma_reset(&dev->mt76.mmio.wed_hif2);
++diff --git a/mt7996/mac.c b/mt7996/mac.c
++index 8388014d19..ad28865f86 100644
++--- a/mt7996/mac.c
+++++ b/mt7996/mac.c
++@@ -2310,6 +2310,16 @@ void mt7996_tx_token_put(struct mt7996_dev *dev)
++ 	}
++ }
++ 
+++static void
+++mt7996_wed_stop(struct mt7996_dev *dev)
+++{
+++	if (mtk_wed_device_active(&dev->mt76.mmio.wed_hif2))
+++		mtk_wed_device_stop(&dev->mt76.mmio.wed_hif2);
+++
+++	if (mtk_wed_device_active(&dev->mt76.mmio.wed))
+++		mtk_wed_device_stop(&dev->mt76.mmio.wed);
+++}
+++
++ static int
++ mt7996_mac_restart(struct mt7996_dev *dev)
++ {
++@@ -2317,6 +2327,8 @@ mt7996_mac_restart(struct mt7996_dev *dev)
++ 	struct mt7996_phy *phy;
++ 	int i, ret;
++ 
+++	mt7996_wed_stop(dev);
+++
++ 	if (dev->hif2) {
++ 		mt76_wr(dev, MT_INT1_MASK_CSR, 0x0);
++ 		mt76_wr(dev, MT_INT1_SOURCE_CSR, ~0);
++@@ -2592,12 +2604,7 @@ void mt7996_mac_reset_work(struct work_struct *work)
++ 	dev_info(dev->mt76.dev,"\n%s L1 SER recovery start.",
++ 		 wiphy_name(hw->wiphy));
++ 
++-	if (mtk_wed_device_active(&dev->mt76.mmio.wed_hif2))
++-		mtk_wed_device_stop(&dev->mt76.mmio.wed_hif2);
++-
++-	if (mtk_wed_device_active(&dev->mt76.mmio.wed))
++-		mtk_wed_device_stop(&dev->mt76.mmio.wed);
++-
+++	mt7996_wed_stop(dev);
++ 	mt7996_npu_hw_stop(dev);
++ 	ieee80211_stop_queues(mt76_hw(dev));
++ 
++diff --git a/mt7996/regs.h b/mt7996/regs.h
++index 6df6e4c3d4..e82a281a77 100644
++--- a/mt7996/regs.h
+++++ b/mt7996/regs.h
++@@ -782,6 +782,11 @@ enum offs_rev {
++ #define MT_WF_SUBSYS_RST_BYPASS_WFDMA2_SLP_PROT	BIT(16)
++ #define MT_WF_SUBSYS_RST_WHOLE_PATH_RST_REVERT_CYCLE	GENMASK(15, 8)
++ 
+++/* WED registers, offsets for mtk_wed_device_reg_read() */
+++#define MT_WED_CTRL				0x00c
+++#define MT_WED_CTRL_WPDMA_INT_AGENT_EN		BIT(0)
+++#define MT_WED_CTRL_WPDMA_INT_AGENT_BUSY	BIT(1)
+++
++ /* PCIE MAC */
++ #define MT_PCIE_MAC_BASE			0x74030000
++ #define MT_PCIE_MAC(ofs)			(MT_PCIE_MAC_BASE + (ofs))
+diff --git a/package/kernel/mt76/patches/001-05-fail-an-MCU-command-started-during-an-MCU-.patch b/package/kernel/mt76/patches/001-05-fail-an-MCU-command-started-during-an-MCU-.patch
+new file mode 100644
+index 0000000..af8bc51
+--- /dev/null
++++ b/package/kernel/mt76/patches/001-05-fail-an-MCU-command-started-during-an-MCU-.patch
+@@ -0,0 +1,59 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Felix Fietkau <nbd@nbd.name>
++Date: Tue, 24 Nov 2026 09:42:52 +0100
++Subject: [PATCH] wifi: mt76: fail an MCU command started during an MCU reset
++
++While MT76_MCU_RESET is set, mt76_dma_tx_queue_skb_raw() drops a
++command with the error of a full ring or a failed DMA mapping. The SDIO
++path queues the command, reports success and skips it. The USB path
++sends it. The caller thus cannot tell such a command from one whose
++answer the reset cut off.
++
++Do not send a command that starts while the bit is set. Return an error
++that no other step of the send gives. The interrupt path can set the
++bit after this test. Return the same error from the raw TX of the DMA
++path for that case.
++
++Reviewed-by: Lorenzo Bianconi <lorenzo@kernel.org>
++Link: https://patch.msgid.link/20261124084309.1981968-3-nbd@nbd.name
++Signed-off-by: Felix Fietkau <nbd@nbd.name>
++(cherry picked from commit 07a4dccd7c0b2830a2b26af11313aba4bebe2094)
++---
++ dma.c | 6 ++++--
++ mcu.c | 6 ++++++
++ 2 files changed, 10 insertions(+), 2 deletions(-)
++
++diff --git a/dma.c b/dma.c
++index a67880a928..362c59d834 100644
++--- a/dma.c
+++++ b/dma.c
++@@ -637,8 +637,10 @@ mt76_dma_tx_queue_skb_raw(struct mt76_dev *dev, struct mt76_queue *q,
++ 	struct mt76_queue_buf buf = {};
++ 	dma_addr_t addr;
++ 
++-	if (test_bit(MT76_MCU_RESET, &dev->phy.state))
++-		goto error;
+++	if (test_bit(MT76_MCU_RESET, &dev->phy.state)) {
+++		dev_kfree_skb(skb);
+++		return -ESHUTDOWN;
+++	}
++ 
++ 	if (q->queued + 1 >= q->ndesc - 1)
++ 		goto error;
++diff --git a/mcu.c b/mcu.c
++index 7149b2f7aa..e19fd1bbd9 100644
++--- a/mcu.c
+++++ b/mcu.c
++@@ -91,6 +91,12 @@ int mt76_mcu_skb_send_and_get_msg(struct mt76_dev *dev, struct sk_buff *skb,
++ 		goto out;
++ 	}
++ 
+++	if (test_bit(MT76_MCU_RESET, &dev->phy.state)) {
+++		orig_skb = skb;
+++		ret = -ESHUTDOWN;
+++		goto out;
+++	}
+++
++ 	if (dev->mcu_ops->mcu_skb_prepare_msg) {
++ 		orig_skb = skb;
++ 		ret = dev->mcu_ops->mcu_skb_prepare_msg(dev, skb, cmd, &seq);
+diff --git a/package/kernel/mt76/patches/001-06-mark-an-MCU-command-that-only-reads.patch b/package/kernel/mt76/patches/001-06-mark-an-MCU-command-that-only-reads.patch
+new file mode 100644
+index 0000000..05c77b2
+--- /dev/null
++++ b/package/kernel/mt76/patches/001-06-mark-an-MCU-command-that-only-reads.patch
+@@ -0,0 +1,62 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Felix Fietkau <nbd@nbd.name>
++Date: Tue, 24 Nov 2026 09:42:53 +0100
++Subject: [PATCH] wifi: mt76: mark an MCU command that only reads
++
++The core cannot tell a command that only reads firmware state from one
++that changes it. The query bit of the command id does not show it.
++Several reads are sent without that bit, and a command that returns
++data can still change state.
++
++Add a cmd flag for a command that changes no firmware state. The core
++can then handle a lost answer of such a command on its own. The core
++strips the flag before any mcu_ops call. A driver compare of the
++command id thus needs no mask.
++
++Link: https://patch.msgid.link/20261124084309.1981968-4-nbd@nbd.name
++Signed-off-by: Felix Fietkau <nbd@nbd.name>
++(cherry picked from commit 6362ceba512d4275398764a962a39f6a18624629)
++---
++ mcu.c  | 5 ++++-
++ mt76.h | 5 +++++
++ 2 files changed, 9 insertions(+), 1 deletion(-)
++
++diff --git a/mcu.c b/mcu.c
++index e19fd1bbd9..0a7d82bdee 100644
++--- a/mcu.c
+++++ b/mcu.c
++@@ -59,7 +59,8 @@ int mt76_mcu_send_and_get_msg(struct mt76_dev *dev, int cmd, const void *data,
++ 	struct sk_buff *skb;
++ 
++ 	if (dev->mcu_ops->mcu_send_msg)
++-		return dev->mcu_ops->mcu_send_msg(dev, cmd, data, len, wait_resp);
+++		return dev->mcu_ops->mcu_send_msg(dev, cmd & ~MT76_MCU_CMD_READ,
+++						  data, len, wait_resp);
++ 
++ 	skb = mt76_mcu_msg_alloc(dev, data, len);
++ 	if (!skb)
++@@ -78,6 +79,8 @@ int mt76_mcu_skb_send_and_get_msg(struct mt76_dev *dev, struct sk_buff *skb,
++ 	unsigned long expires;
++ 	int ret, seq;
++ 
+++	cmd &= ~MT76_MCU_CMD_READ;
+++
++ 	if (ret_skb)
++ 		*ret_skb = NULL;
++ 
++diff --git a/mt76.h b/mt76.h
++index b5c82af971..6a5d77858b 100644
++--- a/mt76.h
+++++ b/mt76.h
++@@ -276,6 +276,11 @@ struct mt76_queue {
++ 	struct page_pool *page_pool;
++ };
++ 
+++/* cmd flag of a command that changes no firmware state; the core strips it
+++ * before it calls an mcu_ops function
+++ */
+++#define MT76_MCU_CMD_READ	BIT(30)
+++
++ struct mt76_mcu_ops {
++ 	unsigned int max_retry;
++ 	u32 headroom;
+diff --git a/package/kernel/mt76/patches/001-07-retry-only-an-MCU-command-that-reads.patch b/package/kernel/mt76/patches/001-07-retry-only-an-MCU-command-that-reads.patch
+new file mode 100644
+index 0000000..4ca7dc6
+--- /dev/null
++++ b/package/kernel/mt76/patches/001-07-retry-only-an-MCU-command-that-reads.patch
+@@ -0,0 +1,47 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Felix Fietkau <nbd@nbd.name>
++Date: Tue, 24 Nov 2026 09:42:54 +0100
++Subject: [PATCH] wifi: mt76: retry only an MCU command that reads
++
++mt76_mcu_skb_send_and_get_msg() sends a command again after its answer
++did not come in time. The firmware keeps no state per sequence number,
++so a command whose answer alone was lost runs twice. Not every command
++is safe to run twice. A second removal of a station record can clear
++the entry of another station.
++
++Retry only a command that is marked as a read. Any other command whose
++answer does not come goes to the timeout handling of the driver at
++once. As before, a driver gets the retry only with an
++mcu_skb_prepare_msg op. A command that changes state and loses its
++answer during the probe now fails the probe.
++
++Fixes: 3688c18b65ae ("wifi: mt76: mt7915: retry mcu messages")
++Link: https://patch.msgid.link/20261124084309.1981968-5-nbd@nbd.name
++Signed-off-by: Felix Fietkau <nbd@nbd.name>
++(cherry picked from commit d33e3f3ef096e924ca44ee39f29a4cbb72789ba9)
++---
++ mcu.c | 4 +++-
++ 1 file changed, 3 insertions(+), 1 deletion(-)
++
++diff --git a/mcu.c b/mcu.c
++index 0a7d82bdee..61b8ced5c1 100644
++--- a/mcu.c
+++++ b/mcu.c
++@@ -74,6 +74,7 @@ int mt76_mcu_skb_send_and_get_msg(struct mt76_dev *dev, struct sk_buff *skb,
++ 				  int cmd, bool wait_resp,
++ 				  struct sk_buff **ret_skb)
++ {
+++	bool read = cmd & MT76_MCU_CMD_READ;
++ 	unsigned int retry = 0;
++ 	struct sk_buff *orig_skb = NULL;
++ 	unsigned long expires;
++@@ -124,7 +125,8 @@ retry:
++ 
++ 	do {
++ 		skb = mt76_mcu_get_response(dev, expires);
++-		if (!skb && !test_bit(MT76_MCU_RESET, &dev->phy.state) &&
+++		if (!skb && read &&
+++		    !test_bit(MT76_MCU_RESET, &dev->phy.state) &&
++ 		    orig_skb && retry++ < dev->mcu_ops->max_retry) {
++ 			dev_err(dev->dev, "Retry message %08x (seq %d)\n",
++ 				cmd, seq);
+diff --git a/package/kernel/mt76/patches/001-08-report-an-MCU-command-whose-outcome-is-unk.patch b/package/kernel/mt76/patches/001-08-report-an-MCU-command-whose-outcome-is-unk.patch
+new file mode 100644
+index 0000000..84f9f34
+--- /dev/null
++++ b/package/kernel/mt76/patches/001-08-report-an-MCU-command-whose-outcome-is-unk.patch
+@@ -0,0 +1,67 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Felix Fietkau <nbd@nbd.name>
++Date: Tue, 24 Nov 2026 09:42:55 +0100
++Subject: [PATCH] wifi: mt76: report an MCU command whose outcome is unknown
++
++A command that an MCU reset keeps from the firmware is not applied. A
++command whose answer does not come may have run or not. In both cases
++the firmware state that the command was to set is not known to hold.
++Only the driver knows how to restore it.
++
++Add an optional op that the core calls for such a command, unless the
++command is marked as a read. The core calls it after the response
++parser, with the MCU mutex held. An answer with an error status does
++not reach the op, and neither does a host error before the send. The
++firmware state is known in both cases.
++
++Link: https://patch.msgid.link/20261124084309.1981968-6-nbd@nbd.name
++Signed-off-by: Felix Fietkau <nbd@nbd.name>
++(cherry picked from commit 7dbec475fa4c8f37046d6ee32954637ed87a78b6)
++---
++ mcu.c  | 6 ++++++
++ mt76.h | 1 +
++ 2 files changed, 7 insertions(+)
++
++diff --git a/mcu.c b/mcu.c
++index 61b8ced5c1..4f3471b57e 100644
++--- a/mcu.c
+++++ b/mcu.c
++@@ -78,6 +78,7 @@ int mt76_mcu_skb_send_and_get_msg(struct mt76_dev *dev, struct sk_buff *skb,
++ 	unsigned int retry = 0;
++ 	struct sk_buff *orig_skb = NULL;
++ 	unsigned long expires;
+++	bool lost = false;
++ 	int ret, seq;
++ 
++ 	cmd &= ~MT76_MCU_CMD_READ;
++@@ -125,6 +126,7 @@ retry:
++ 
++ 	do {
++ 		skb = mt76_mcu_get_response(dev, expires);
+++		lost = !skb;
++ 		if (!skb && read &&
++ 		    !test_bit(MT76_MCU_RESET, &dev->phy.state) &&
++ 		    orig_skb && retry++ < dev->mcu_ops->max_retry) {
++@@ -143,6 +145,10 @@ retry:
++ 
++ 
++ out:
+++	if (!read && (lost || ret == -ESHUTDOWN) &&
+++	    dev->mcu_ops->mcu_cmd_lost)
+++		dev->mcu_ops->mcu_cmd_lost(dev, cmd);
+++
++ 	dev_kfree_skb(orig_skb);
++ 	mutex_unlock(&dev->mcu.mutex);
++ 
++diff --git a/mt76.h b/mt76.h
++index 6a5d77858b..d5d8bea3ce 100644
++--- a/mt76.h
+++++ b/mt76.h
++@@ -294,6 +294,7 @@ struct mt76_mcu_ops {
++ 				int cmd, int *seq);
++ 	int (*mcu_parse_response)(struct mt76_dev *dev, int cmd,
++ 				  struct sk_buff *skb, int seq);
+++	void (*mcu_cmd_lost)(struct mt76_dev *dev, int cmd);
++ 	u32 (*mcu_rr)(struct mt76_dev *dev, u32 offset);
++ 	void (*mcu_wr)(struct mt76_dev *dev, u32 offset, u32 val);
++ 	int (*mcu_wr_rp)(struct mt76_dev *dev, u32 base,
+diff --git a/package/kernel/mt76/patches/001-09-mt7996-mark-the-MCU-commands-that-only-rea.patch b/package/kernel/mt76/patches/001-09-mt7996-mark-the-MCU-commands-that-only-rea.patch
+new file mode 100644
+index 0000000..a57d524
+--- /dev/null
++++ b/package/kernel/mt76/patches/001-09-mt7996-mark-the-MCU-commands-that-only-rea.patch
+@@ -0,0 +1,122 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Felix Fietkau <nbd@nbd.name>
++Date: Tue, 24 Nov 2026 09:42:56 +0100
++Subject: [PATCH] wifi: mt76: mt7996: mark the MCU commands that only read
++
++A command that only reads firmware state needs the read flag. Without
++it, the core takes the loss of its answer as an unknown firmware state.
++
++Set the flag on the reads of the efuse, the chip capabilities, the MIB
++counters and the temperature. Set it on the register read, the station
++statistics and the WA state query as well.
++
++Link: https://patch.msgid.link/20261124084309.1981968-7-nbd@nbd.name
++Signed-off-by: Felix Fietkau <nbd@nbd.name>
++(cherry picked from commit 6c63b00705c62b7c7b61421244b7bf0802d3723c)
++---
++ mt7996/mcu.c | 37 +++++++++++++++++++++++++------------
++ 1 file changed, 25 insertions(+), 12 deletions(-)
++
++diff --git a/mt7996/mcu.c b/mt7996/mcu.c
++index 113b63f392..286291a5e5 100644
++--- a/mt7996/mcu.c
+++++ b/mt7996/mcu.c
++@@ -403,16 +403,19 @@ int mt7996_mcu_wa_cmd(struct mt7996_dev *dev, int cmd, u32 a1, u32 a2, u32 a3)
++ 			cpu_to_le32(a3),
++ 		},
++ 	};
+++	int read = 0;
+++
+++	if (cmd == MCU_WA_PARAM_CMD(QUERY))
+++		read = MT76_MCU_CMD_READ;
++ 
++ 	if (mt7996_has_wa(dev))
++-		return mt76_mcu_send_msg(&dev->mt76, cmd, &req.args,
+++		return mt76_mcu_send_msg(&dev->mt76, cmd | read, &req.args,
++ 					 sizeof(req.args), false);
++ 
++-	req.tag = cpu_to_le16(cmd == MCU_WA_PARAM_CMD(QUERY) ? UNI_CMD_SDO_QUERY :
++-							       UNI_CMD_SDO_SET);
+++	req.tag = cpu_to_le16(read ? UNI_CMD_SDO_QUERY : UNI_CMD_SDO_SET);
++ 	req.len = cpu_to_le16(sizeof(req) - 4);
++ 
++-	return mt76_mcu_send_msg(&dev->mt76, MCU_WA_UNI_CMD(SDO), &req,
+++	return mt76_mcu_send_msg(&dev->mt76, MCU_WA_UNI_CMD(SDO) | read, &req,
++ 				 sizeof(req), false);
++ }
++ 
++@@ -4901,8 +4904,8 @@ int mt7996_mcu_get_eeprom(struct mt7996_dev *dev, u32 offset, u8 *buf, u32 buf_l
++ 	}
++ 
++ 	req.info.addr = cpu_to_le32(addr);
++-	ret = mt76_mcu_send_and_get_msg(&dev->mt76, cmd, &req, sizeof(req),
++-					true, &skb);
+++	ret = mt76_mcu_send_and_get_msg(&dev->mt76, cmd | MT76_MCU_CMD_READ,
+++					&req, sizeof(req), true, &skb);
++ 	if (ret)
++ 		return ret;
++ 
++@@ -4993,7 +4996,9 @@ int mt7996_mcu_get_efuse_free_block(struct mt7996_dev *dev, u8 *block_num)
++ 	struct sk_buff *skb;
++ 	int ret;
++ 
++-	ret = mt76_mcu_send_and_get_msg(&dev->mt76, MCU_WM_UNI_CMD_QUERY(EFUSE_CTRL), &req,
+++	ret = mt76_mcu_send_and_get_msg(&dev->mt76,
+++					MCU_WM_UNI_CMD_QUERY(EFUSE_CTRL) |
+++					MT76_MCU_CMD_READ, &req,
++ 					sizeof(req), true, &skb);
++ 	if (ret)
++ 		return ret;
++@@ -5025,7 +5030,8 @@ int mt7996_mcu_get_chip_config(struct mt7996_dev *dev, u32 *cap)
++ 	int ret;
++ 
++ 	ret = mt76_mcu_send_and_get_msg(&dev->mt76,
++-					MCU_WM_UNI_CMD_QUERY(CHIP_CONFIG), &req,
+++					MCU_WM_UNI_CMD_QUERY(CHIP_CONFIG) |
+++					MT76_MCU_CMD_READ, &req,
++ 					sizeof(req), true, &skb);
++ 	if (ret)
++ 		return ret;
++@@ -5104,7 +5110,9 @@ int mt7996_mcu_get_chan_mib_info(struct mt7996_phy *phy, bool chan_switch)
++ 		req.data[i].offs = cpu_to_le32(offs[i]);
++ 	}
++ 
++-	ret = mt76_mcu_send_and_get_msg(&dev->mt76, MCU_WM_UNI_CMD_QUERY(GET_MIB_INFO),
+++	ret = mt76_mcu_send_and_get_msg(&dev->mt76,
+++					MCU_WM_UNI_CMD_QUERY(GET_MIB_INFO) |
+++					MT76_MCU_CMD_READ,
++ 					&req, sizeof(req), true, &skb);
++ 	if (ret)
++ 		return ret;
++@@ -5179,7 +5187,9 @@ int mt7996_mcu_get_temperature(struct mt7996_phy *phy)
++ 	int ret;
++ 	u32 temp;
++ 
++-	ret = mt76_mcu_send_and_get_msg(&phy->dev->mt76, MCU_WM_UNI_CMD(THERMAL),
+++	ret = mt76_mcu_send_and_get_msg(&phy->dev->mt76,
+++					MCU_WM_UNI_CMD(THERMAL) |
+++					MT76_MCU_CMD_READ,
++ 					&req, sizeof(req), true, &skb);
++ 	if (ret)
++ 		return ret;
++@@ -5856,7 +5866,8 @@ int mt7996_mcu_rf_regval(struct mt7996_dev *dev, u32 regidx, u32 *val, bool set)
++ 					 &req, sizeof(req), true);
++ 
++ 	ret = mt76_mcu_send_and_get_msg(&dev->mt76,
++-					MCU_WM_UNI_CMD_QUERY(REG_ACCESS),
+++					MCU_WM_UNI_CMD_QUERY(REG_ACCESS) |
+++					MT76_MCU_CMD_READ,
++ 					&req, sizeof(req), true, &skb);
++ 	if (ret)
++ 		return ret;
++@@ -5954,7 +5965,9 @@ int mt7996_mcu_get_all_sta_info(struct mt7996_phy *phy, u16 tag)
++ 		.len = cpu_to_le16(sizeof(req) - 4),
++ 	};
++ 
++-	return mt76_mcu_send_msg(&dev->mt76, MCU_WM_UNI_CMD(ALL_STA_INFO),
+++	return mt76_mcu_send_msg(&dev->mt76,
+++				 MCU_WM_UNI_CMD(ALL_STA_INFO) |
+++				 MT76_MCU_CMD_READ,
++ 				 &req, sizeof(req), false);
++ }
++ 
+diff --git a/package/kernel/mt76/patches/001-10-mt7996-reset-after-an-MCU-reset-lost-a-sta.patch b/package/kernel/mt76/patches/001-10-mt7996-reset-after-an-MCU-reset-lost-a-sta.patch
+new file mode 100644
+index 0000000..4d3cd7e
+--- /dev/null
++++ b/package/kernel/mt76/patches/001-10-mt7996-reset-after-an-MCU-reset-lost-a-sta.patch
+@@ -0,0 +1,166 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Felix Fietkau <nbd@nbd.name>
++Date: Tue, 24 Nov 2026 09:42:57 +0100
++Subject: [PATCH] wifi: mt76: mt7996: reset after an MCU reset lost a state
++ command
++
++An L1 SER sets MT76_MCU_RESET, which ends each command wait and refuses
++each new command. The firmware can have run a command that it took
++just before the recovery. The state that a cut or refused command sets
++is thus unknown or missing. mt7996_mcu_parse_response() starts a full
++reset only for a timeout with the bit clear.
++
++Start a full reset where the core reports such a command, unless one is
++already queued. The firmware load frees every record, and mac80211 sets
++up each key, station and BSS again. Leave out a beacon template, as the
++L1 work uploads each template again, and the L1 trigger of a WED reset,
++as the pending reset that refuses it takes its place.
++
++Fixes: 98686cd21624 ("wifi: mt76: mt7996: add driver for MediaTek Wi-Fi 7 (802.11be) devices")
++Link: https://patch.msgid.link/20261124084309.1981968-8-nbd@nbd.name
++Signed-off-by: Felix Fietkau <nbd@nbd.name>
++(cherry picked from commit 2844a9786fe5aa2cf7bcdf699bce244b3174c9da)
++---
++ mt7996/mac.c    | 12 ++++++++++++
++ mt7996/mcu.c    | 35 ++++++++++++++++++++++++++---------
++ mt7996/mcu.h    |  5 +++++
++ mt7996/mt7996.h |  1 +
++ 4 files changed, 44 insertions(+), 9 deletions(-)
++
++diff --git a/mt7996/mac.c b/mt7996/mac.c
++index ad28865f86..ef27f4f08e 100644
++--- a/mt7996/mac.c
+++++ b/mt7996/mac.c
++@@ -2563,6 +2563,18 @@ mt7996_mac_full_reset(struct mt7996_dev *dev)
++ 	ieee80211_restart_hw(mt76_hw(dev));
++ }
++ 
+++/* MT76_MCU_RESET keeps every command from the firmware until the reload */
+++void mt7996_mac_full_reset_queue(struct mt7996_dev *dev)
+++{
+++	lockdep_assert_held(&dev->mt76.lock);
+++
+++	set_bit(MT76_MCU_RESET, &dev->mphy.state);
+++	dev->recovery.restart = true;
+++	wake_up(&dev->mt76.mcu.wait);
+++	queue_work(dev->mt76.wq, &dev->reset_work);
+++	wake_up(&dev->reset_wait);
+++}
+++
++ void mt7996_mac_reset_work(struct work_struct *work)
++ {
++ 	struct ieee80211_hw *hw;
++diff --git a/mt7996/mcu.c b/mt7996/mcu.c
++index 286291a5e5..e76918a744 100644
++--- a/mt7996/mcu.c
+++++ b/mt7996/mcu.c
++@@ -215,6 +215,21 @@ mt7996_mcu_set_sta_ht_mcs(struct ieee80211_link_sta *link_sta,
++ 		ht_mcs[nss] = link_sta->ht_cap.mcs.rx_mask[nss] & mask[nss];
++ }
++ 
+++/* only the firmware load gives a known state again */
+++static void
+++mt7996_mcu_cmd_lost(struct mt76_dev *mdev, int cmd)
+++{
+++	struct mt7996_dev *dev = container_of(mdev, struct mt7996_dev, mt76);
+++
+++	if (cmd & (MT7996_MCU_CMD_BCN_TEMPLATE | MT7996_MCU_CMD_L1_TRIGGER))
+++		return;
+++
+++	spin_lock_bh(&dev->mt76.lock);
+++	if (dev->recovery.hw_init_done && !dev->recovery.restart)
+++		mt7996_mac_full_reset_queue(dev);
+++	spin_unlock_bh(&dev->mt76.lock);
+++}
+++
++ static int
++ mt7996_mcu_parse_response(struct mt76_dev *mdev, int cmd,
++ 			  struct sk_buff *skb, int seq)
++@@ -229,12 +244,10 @@ mt7996_mcu_parse_response(struct mt76_dev *mdev, int cmd,
++ 		dev_err(mdev->dev, "Message %08x (seq %d) timeout\n",
++ 			cmd, seq);
++ 
++-		if (!test_and_set_bit(MT76_MCU_RESET, &dev->mphy.state)) {
++-			dev->recovery.restart = true;
++-			wake_up(&dev->mt76.mcu.wait);
++-			queue_work(dev->mt76.wq, &dev->reset_work);
++-			wake_up(&dev->reset_wait);
++-		}
+++		spin_lock_bh(&dev->mt76.lock);
+++		if (!test_and_set_bit(MT76_MCU_RESET, &dev->mphy.state))
+++			mt7996_mac_full_reset_queue(dev);
+++		spin_unlock_bh(&dev->mt76.lock);
++ 
++ 		return -ETIMEDOUT;
++ 	}
++@@ -3701,7 +3714,8 @@ int mt7996_mcu_add_beacon(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
++ out:
++ 	dev_kfree_skb(skb);
++ 	ret = mt76_mcu_skb_send_msg(&dev->mt76, rskb,
++-				    MCU_WMWA_UNI_CMD(BSS_INFO_UPDATE), true);
+++				    MCU_WMWA_UNI_CMD(BSS_INFO_UPDATE) |
+++				    MT7996_MCU_CMD_BCN_TEMPLATE, true);
++ 	link->csa_bcn_uploaded = !ret && enabled && link_conf->csa_active;
++ 
++ 	return ret;
++@@ -4244,6 +4258,7 @@ int mt7996_mcu_init(struct mt7996_dev *dev)
++ 		.headroom = sizeof(struct mt76_connac2_mcu_txd), /* reuse */
++ 		.mcu_skb_send_msg = mt7996_mcu_send_message,
++ 		.mcu_parse_response = mt7996_mcu_parse_response,
+++		.mcu_cmd_lost = mt7996_mcu_cmd_lost,
++ 	};
++ 
++ 	dev->mt76.mcu_ops = &mt7996_mcu_ops;
++@@ -5301,6 +5316,7 @@ int mt7996_mcu_set_ser(struct mt7996_dev *dev, u8 action, u8 val, u8 band)
++ 		.tag = cpu_to_le16(action),
++ 		.len = cpu_to_le16(sizeof(req) - 4),
++ 	};
+++	int cmd = MCU_WM_UNI_CMD(SER);
++ 
++ 	switch (action) {
++ 	case UNI_CMD_SER_SET:
++@@ -5309,13 +5325,14 @@ int mt7996_mcu_set_ser(struct mt7996_dev *dev, u8 action, u8 val, u8 band)
++ 	case UNI_CMD_SER_TRIGGER:
++ 		req.trigger.method = val;
++ 		req.trigger.band = band;
+++		if (val == UNI_CMD_SER_SET_RECOVER_FROM_ETH)
+++			cmd |= MT7996_MCU_CMD_L1_TRIGGER;
++ 		break;
++ 	default:
++ 		return -EINVAL;
++ 	}
++ 
++-	return mt76_mcu_send_msg(&dev->mt76, MCU_WM_UNI_CMD(SER),
++-				 &req, sizeof(req), false);
+++	return mt76_mcu_send_msg(&dev->mt76, cmd, &req, sizeof(req), false);
++ }
++ 
++ int mt7996_mcu_set_txbf(struct mt7996_dev *dev, u8 action)
++diff --git a/mt7996/mcu.h b/mt7996/mcu.h
++index 172c9372de..5ae34e651f 100644
++--- a/mt7996/mcu.h
+++++ b/mt7996/mcu.h
++@@ -30,6 +30,11 @@ struct mt7996_mcu_uni_event {
++ 	__le32 status; /* 0: success, others: fail */
++ } __packed;
++ 
+++/* host flag: an L1 SER frees every template and the L1 work uploads it again */
+++#define MT7996_MCU_CMD_BCN_TEMPLATE		BIT(22)
+++/* host flag: the pending reset that refuses an L1 trigger takes its place */
+++#define MT7996_MCU_CMD_L1_TRIGGER		BIT(23)
+++
++ struct mt7996_mcu_thermal_ctrl {
++ 	u8 ctrl_id;
++ 	u8 band_idx;
++diff --git a/mt7996/mt7996.h b/mt7996/mt7996.h
++index 0d367888d4..4650aad15d 100644
++--- a/mt7996/mt7996.h
+++++ b/mt7996/mt7996.h
++@@ -792,6 +792,7 @@ int mt7996_init_tx_queues(struct mt7996_phy *phy, int idx,
++ void mt7996_init_txpower(struct mt7996_phy *phy);
++ int mt7996_txbf_init(struct mt7996_dev *dev);
++ void mt7996_reset(struct mt7996_dev *dev);
+++void mt7996_mac_full_reset_queue(struct mt7996_dev *dev);
++ int mt7996_run(struct mt7996_phy *phy);
++ int mt7996_mcu_init(struct mt7996_dev *dev);
++ int mt7996_mcu_init_firmware(struct mt7996_dev *dev);
+diff --git a/package/kernel/mt76/patches/001-11-mt7996-hold-the-mutex-across-the-thermal-p.patch b/package/kernel/mt76/patches/001-11-mt7996-hold-the-mutex-across-the-thermal-p.patch
+new file mode 100644
+index 0000000..b574688
+--- /dev/null
++++ b/package/kernel/mt76/patches/001-11-mt7996-hold-the-mutex-across-the-thermal-p.patch
+@@ -0,0 +1,39 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Felix Fietkau <nbd@nbd.name>
++Date: Wed, 25 Nov 2026 18:36:05 +0100
++Subject: [PATCH] wifi: mt76: mt7996: hold the mutex across the thermal
++ protection store
++
++mt7996_thermal_temp_store() sends the disable and enable pair of the
++thermal protection without dev->mt76.mutex. The pair can thus interleave
++with another hwmon write or with mt7996_run(). The firmware
++refuses an enable of an active protection entry. A temp1_crit or
++temp1_max write can thus leave the thresholds of an earlier write in
++force.
++
++Send the pair under the mutex, as mt7915_thermal_temp_store() does.
++mt7996_run() already sends it under the mutex.
++
++Fixes: 6879b2e94172 ("wifi: mt76: mt7996: add thermal sensor device support")
++Link: https://patch.msgid.link/20261125173616.3776951-7-nbd@nbd.name
++Signed-off-by: Felix Fietkau <nbd@nbd.name>
++(cherry picked from commit 6e50dcb862c8072ffc7dcfe90df85fa4b9da4bcb)
++---
++ mt7996/init.c | 3 +--
++ 1 file changed, 1 insertion(+), 2 deletions(-)
++
++diff --git a/mt7996/init.c b/mt7996/init.c
++index 21840ceae9..55d817524e 100644
++--- a/mt7996/init.c
+++++ b/mt7996/init.c
++@@ -158,9 +158,8 @@ static ssize_t mt7996_thermal_temp_store(struct device *dev,
++ 	}
++ 
++ 	phy->throttle_temp[i - 1] = val;
++-	mutex_unlock(&phy->dev->mt76.mutex);
++-
++ 	ret = mt7996_mcu_set_thermal_protect(phy, true);
+++	mutex_unlock(&phy->dev->mt76.mutex);
++ 	if (ret)
++ 		return ret;
++ 
+diff --git a/package/kernel/mt76/patches/001-12-mt7996-wait-for-the-answer-of-each-state-c.patch b/package/kernel/mt76/patches/001-12-mt7996-wait-for-the-answer-of-each-state-c.patch
+new file mode 100644
+index 0000000..71d6cda
+--- /dev/null
++++ b/package/kernel/mt76/patches/001-12-mt7996-wait-for-the-answer-of-each-state-c.patch
+@@ -0,0 +1,99 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Felix Fietkau <nbd@nbd.name>
++Date: Wed, 25 Nov 2026 18:36:06 +0100
++Subject: [PATCH] wifi: mt76: mt7996: wait for the answer of each state command
++
++An L1 SER can drop a state command that sits in the MCU ring without a
++wait. The firmware sends no answer then, so the driver keeps a state
++that the firmware does not have. The driver does not send the command
++again. These commands are sent without a wait:
++
++  - the stop of the background chain.
++  - the thermal duty levels and protection.
++  - the SKU power limit and the Beacon rate entry.
++
++Wait for the answer of these commands. A lost answer then requests a
++full reset, as for any other state command. The firmware answers each
++of them.
++
++A firmware error status now reaches the callers:
++
++  - mt7996_run() disables the radio, as for its other commands.
++  - the radar background op returns it before it records the chain.
++  - the hwmon and cooling device writes keep their old state.
++  - the rate table callers ignore it.
++
++The firmware refuses a field out of range, which the driver does not
++send, and an enable of a thermal protection that is already enabled.
++The driver disables the protection before it enables it, under
++dev->mt76.mutex.
++
++Fixes: 98686cd21624 ("wifi: mt76: mt7996: add driver for MediaTek Wi-Fi 7 (802.11be) devices")
++Fixes: 21f290884bc1 ("wifi: mt76: connac: add thermal protection support for mt7996")
++Fixes: 254ab81f3b82 ("wifi: mt76: connac: add beacon duplicate TX mode support for mt7996")
++Fixes: 267424ac63aa ("wifi: mt76: mt7996: enable the SKU power limit table")
++Link: https://patch.msgid.link/20261125173616.3776951-8-nbd@nbd.name
++Signed-off-by: Felix Fietkau <nbd@nbd.name>
++(cherry picked from commit 90dedf9430f29e6cfe2fe1c133c491158e39ffe9)
++---
++ mt7996/mcu.c | 12 ++++++------
++ 1 file changed, 6 insertions(+), 6 deletions(-)
++
++diff --git a/mt7996/mcu.c b/mt7996/mcu.c
++index e76918a744..2e17c99546 100644
++--- a/mt7996/mcu.c
+++++ b/mt7996/mcu.c
++@@ -4552,7 +4552,7 @@ mt7996_mcu_background_chain_ctrl(struct mt7996_phy *phy,
++ 	req.band = chandef ? chandef->chan->band == NL80211_BAND_5GHZ : 1;
++ 
++ 	return mt76_mcu_send_msg(&dev->mt76, MCU_WM_UNI_CMD(OFFCH_SCAN_CTRL),
++-				 &req, sizeof(req), false);
+++				 &req, sizeof(req), true);
++ }
++ 
++ int mt7996_mcu_rdd_background_enable(struct mt7996_phy *phy,
++@@ -5245,7 +5245,7 @@ int mt7996_mcu_set_thermal_throttling(struct mt7996_phy *phy, u8 state)
++ 		state /= 2;
++ 
++ 		ret = mt76_mcu_send_msg(&phy->dev->mt76, MCU_WM_UNI_CMD(THERMAL),
++-					&req, sizeof(req), false);
+++					&req, sizeof(req), true);
++ 		if (ret)
++ 			return ret;
++ 	}
++@@ -5277,7 +5277,7 @@ int mt7996_mcu_set_thermal_protect(struct mt7996_phy *phy, bool enable)
++ 	req.tag = cpu_to_le16(UNI_CMD_THERMAL_PROTECT_DISABLE);
++ 
++ 	ret = mt76_mcu_send_msg(&phy->dev->mt76, MCU_WM_UNI_CMD(THERMAL),
++-				&req, sizeof(req) - sizeof(req.enable), false);
+++				&req, sizeof(req) - sizeof(req.enable), true);
++ 	if (ret || !enable)
++ 		return ret;
++ 
++@@ -5290,7 +5290,7 @@ int mt7996_mcu_set_thermal_protect(struct mt7996_phy *phy, bool enable)
++ 	req.len = cpu_to_le16(sizeof(req) - 4);
++ 
++ 	return mt76_mcu_send_msg(&phy->dev->mt76, MCU_WM_UNI_CMD(THERMAL),
++-				 &req, sizeof(req), false);
+++				 &req, sizeof(req), true);
++ }
++ 
++ int mt7996_mcu_set_ser(struct mt7996_dev *dev, u8 action, u8 val, u8 band)
++@@ -5853,7 +5853,7 @@ int mt7996_mcu_set_fixed_rate_table(struct mt7996_phy *phy, u8 table_idx,
++ 	}
++ 
++ 	return mt76_mcu_send_msg(&dev->mt76, MCU_WM_UNI_CMD(FIXED_RATE_TABLE),
++-				 &req, sizeof(req), false);
+++				 &req, sizeof(req), true);
++ }
++ 
++ int mt7996_mcu_rf_regval(struct mt7996_dev *dev, u32 regidx, u32 *val, bool set)
++@@ -6059,7 +6059,7 @@ int mt7996_mcu_set_tx_power_ctrl(struct mt7996_phy *phy, u8 power_ctrl_id, u8 da
++ 	}
++ 
++ 	return mt76_mcu_send_msg(&dev->mt76, MCU_WM_UNI_CMD(TXPOWER),
++-				 &req, sizeof(req), false);
+++				 &req, sizeof(req), true);
++ }
++ 
++ int mt7996_mcu_set_txpower_sku(struct mt7996_phy *phy)
+diff --git a/package/kernel/mt76/patches/001-13-mt7996-reset-on-an-MCU-timeout-only-once-t.patch b/package/kernel/mt76/patches/001-13-mt7996-reset-on-an-MCU-timeout-only-once-t.patch
+new file mode 100644
+index 0000000..e652368
+--- /dev/null
++++ b/package/kernel/mt76/patches/001-13-mt7996-reset-on-an-MCU-timeout-only-once-t.patch
+@@ -0,0 +1,46 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Felix Fietkau <nbd@nbd.name>
++Date: Wed, 25 Nov 2026 18:36:10 +0100
++Subject: [PATCH] wifi: mt76: mt7996: reset on an MCU timeout only once the hw
++ is registered
++
++mt7996_mcu_parse_response() queues reset_work on every MCU timeout, also
++while mt7996_register_device() has not registered the hw yet. The work
++runs in parallel with the probe. After a failed probe,
++mt76_free_device() waits for it when it destroys the workqueue.
++mt7996_mac_full_reset() then ends with ieee80211_restart_hw() on a hw
++that was never registered. ieee80211_restart_work() flushes a NULL
++local->workqueue or uses the local that ieee80211_free_hw() freed: an
++oops after the failed probe.
++
++Only start the reset once recovery.hw_init_done is set, as
++mt7996_reset() does. Before that, leave MT76_MCU_RESET clear, so that a
++timeout fails its command like any other error.
++
++After a failed read, mt7996_eeprom_load() falls back to the default
++EEPROM data and the probe goes on. With the bit set, every command of
++the registered device would then fail at once. No reset would clear the
++bit.
++
++Fixes: d2b860454ea2 ("wifi: mt76: mt7996: reset device after MCU message timeout")
++Link: https://patch.msgid.link/20261125173616.3776951-12-nbd@nbd.name
++Signed-off-by: Felix Fietkau <nbd@nbd.name>
++(cherry picked from commit 981ca8805e1c9b246dcba49b5e77eb00de095e36)
++---
++ mt7996/mcu.c | 3 ++-
++ 1 file changed, 2 insertions(+), 1 deletion(-)
++
++diff --git a/mt7996/mcu.c b/mt7996/mcu.c
++index 2e17c99546..9bbf4ee586 100644
++--- a/mt7996/mcu.c
+++++ b/mt7996/mcu.c
++@@ -245,7 +245,8 @@ mt7996_mcu_parse_response(struct mt76_dev *mdev, int cmd,
++ 			cmd, seq);
++ 
++ 		spin_lock_bh(&dev->mt76.lock);
++-		if (!test_and_set_bit(MT76_MCU_RESET, &dev->mphy.state))
+++		if (dev->recovery.hw_init_done &&
+++		    !test_and_set_bit(MT76_MCU_RESET, &dev->mphy.state))
++ 			mt7996_mac_full_reset_queue(dev);
++ 		spin_unlock_bh(&dev->mt76.lock);
++ 
