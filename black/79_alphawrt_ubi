@@ -21,9 +21,17 @@ alphawrt_preinit_ubi() {
 	mtdnum=$(find_mtd_index alphawrt_data)
 	[ -n "$mtdnum" ] || return 0
 
-	[ "$(dd if=/dev/mtd$mtdnum bs=4 count=1 2>/dev/null)" = "UBI#" ] ||
-		ubiformat "/dev/mtd$mtdnum" -y -q || return 0
-	ubiattach -m "$mtdnum" -d 0 >/dev/null 2>&1 || return 0
+	# Attach first, format only what isn't UBI (the first boot after stock) or
+	# has lost its volume table (the power was cut while it was being made:
+	# nothing can be read from it any more). The first block alone says nothing:
+	# a power cut while UBI erases it, or a bad block there, leaves it blank with
+	# every setting still in the others.
+	ubiattach -m "$mtdnum" -d 0 >/dev/null 2>&1 || {
+		{ [ "$(dd if=/dev/mtd$mtdnum bs=4 count=1 2>/dev/null)" != "UBI#" ] ||
+			dmesg | grep -q 'layout volume was not found\|volume tables are corrupted'; } &&
+			ubiformat "/dev/mtd$mtdnum" -y -q &&
+			ubiattach -m "$mtdnum" -d 0 >/dev/null 2>&1
+	} || return 0
 	alphawrt_ubi_node ubi0 || return 0
 	# Note: rootfs_data is the only volume, so always ubi0_0
 	[ -e /sys/class/ubi/ubi0_0 ] ||

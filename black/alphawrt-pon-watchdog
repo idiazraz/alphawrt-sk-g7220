@@ -6,7 +6,8 @@
 #   of O5 for hours with the light back, and only a cold boot got it back. With
 #   light but no O5 for 5 minutes, restart the fibre link (pon0 down/up: MAC and
 #   PHY from scratch, as at boot); after 10 minutes, reboot. Skipped on the 2.5G
-#   WAN and with no light; the reboot also in the first hour after boot.
+#   WAN, with no light, in O7 (stopped by the ISP) and until the fibre has
+#   registered once since boot; the reboot also in the first hour after boot.
 #   The state comes from omcictl (omci-agent images) or xpon.agent (images on
 #   the upstream xpon stack); image 17 has no omcictl, so until 0047 this check
 #   read an empty state and never fired.
@@ -50,7 +51,7 @@ force_reboot() {
 	echo b > /proc/sysrq-trigger
 }
 
-seen=$(last_wifi_fail); hang=0; bad=0
+seen=$(last_wifi_fail); hang=0; bad=0; o5=0
 while sleep "${INTERVAL:-60}"; do
 	up=$(cut -d. -f1 /proc/uptime)
 	w=$(last_wifi_fail)
@@ -70,8 +71,13 @@ while sleep "${INTERVAL:-60}"; do
 	st=$(pon_state)
 	rx=$(cat $H/power2_input 2>/dev/null)
 	case "$st" in
-	O5*|5|"") bad=0; continue ;;	# "": omcictl not answering, nothing to judge
+	O5*|5) o5=1; bad=0; continue ;;
+	O7*|7|"") bad=0; continue ;;	# O7: the ISP switched this box off; "": no answer, nothing to judge
 	esac
+	# Never registered since boot: the ISP doesn't know this box, or its serial number
+	# or password is wrong. A reboot can't fix that and would take Wi-Fi and LAN down
+	# every hour. The kernel keeps restarting the link by itself (0047).
+	[ $o5 = 1 ] || continue
 	[ "${rx:-0}" -ge $RX_MIN ] && [ "$up" -ge 300 ] && bad=$((bad + 1)) || bad=0
 	if [ $bad = $KICK ]; then
 		logger -p daemon.crit -t pon-watchdog "fibre out of service for $KICK min with light (state ${st:-?}, rx ${rx}uW): restarting the fibre link"

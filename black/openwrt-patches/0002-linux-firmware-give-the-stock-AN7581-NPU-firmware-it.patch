@@ -13,16 +13,16 @@ linux-firmware package airoha-en7581-npu-firmware, as it was.
  1 file changed, 3 insertions(+), 3 deletions(-)
 
 diff --git a/package/firmware/linux-firmware/airoha.mk b/package/firmware/linux-firmware/airoha.mk
-index 9ba2a7b039..a31d30fe6d 100644
+index 8ecc82b53f..ace85b540e 100644
 --- a/package/firmware/linux-firmware/airoha.mk
 +++ b/package/firmware/linux-firmware/airoha.mk
 @@ -17,8 +17,8 @@ endef
  $(eval $(call BuildPackage,airoha-en8811h-firmware))
  
  
--Package/airoha-an7581-npu-firmware = $(call Package/firmware-default,Airoha AN7581+MT7992 NPU firmware,,LICENSE.airoha)
+-Package/airoha-an7581-npu-firmware = $(call Package/firmware-default,Airoha AN7581+MT7992 NPU firmware)
 -define Package/airoha-an7581-npu-firmware/install
-+Package/airoha-en7581-npu-firmware = $(call Package/firmware-default,Airoha EN7581+MT7992 NPU firmware (linux-firmware),,LICENSE.airoha)
++Package/airoha-en7581-npu-firmware = $(call Package/firmware-default,Airoha EN7581+MT7992 NPU firmware (linux-firmware))
 +define Package/airoha-en7581-npu-firmware/install
  	$(INSTALL_DIR) $(1)/lib/firmware/airoha
  	$(CP) \
@@ -35,7 +35,4 @@ index 9ba2a7b039..a31d30fe6d 100644
 +$(eval $(call BuildPackage,airoha-en7581-npu-firmware))
  
  
- Package/airoha-en7581-mt7996-npu-firmware = $(call Package/firmware-default,Airoha EN7581+MT7996 NPU firmware,,LICENSE.airoha)
--- 
-2.53.0
-
+ Package/airoha-en7581-mt7996-npu-firmware = $(call Package/firmware-default,Airoha EN7581+MT7996 NPU firmware)

@@ -12,14 +12,78 @@ How this file is kept:
 ## Unreleased
 
 ### Added
+- **Know when a new version is out.** Home and System show a notice with a link when a newer AlphaWRT has been released for this model. Your browser asks GitHub for it, once a day at most; the box itself doesn't.
+- **Home warns about missing passwords:** when the box has no admin password, or your Wi-Fi still uses the first one (12345678).
+- **Port forwards and VPN tell you when they can't work.** If your provider gave the box an address nobody outside can reach (CGNAT), or another router is in front of it, the Network and VPN pages say so and what to do about it.
+- **Port forwards: pick the device from a list.** The same step can keep its address fixed, so the forward doesn't stop working later. Local names offer the list too.
 - **TR-069, read-only, on by default: your ISP's app can show the fibre again.** The box reports the fibre signal, optics temperature and connected devices to the ISP's management server and refuses anything the ISP tries to change (settings, firmware updates, reboots, factory resets). The TR-069 VLAN and server come from the Quick Setup preset (Unifi: VLAN 209), the ISP's OLT or DHCP; Advanced > Services > TR-069 shows where each came from, lets you set them, and turns it off. It stays off on TIME while the box stands in for TIME's Huawei. Contributed by marfillaster ([#19](https://github.com/idiazraz/gn630v-alphawrt/issues/19)). Tested on one GN630V; not yet on this model. See [TR-069.md](https://github.com/idiazraz/gn630v-alphawrt/blob/main/docs/TR-069.md).
 - **ISP management card on the Fibre page.** Shows whether TR-069 is talking to your ISP, its VLAN and server address and where each came from, and the last 20 changes the ISP tried to make, all refused (only what it tried to change is kept, never the values). Turn it off, or set the VLAN, server address and logins, from the same card.
 
+### Changed
+- **Newest OpenWrt underneath** (22 December 2026) with Linux 6.18.68: about a thousand upstream changes since 0.7.0, with newer Wi-Fi drivers.
+- **Access points on a cable join after about half a minute,** no longer at once: the main box first makes sure they really are on a cable.
+- **A new access point needs this version too.** The main box doesn't let one with an older AlphaWRT join any more, and its Mesh page says so: update the access point first. Access points that already joined keep working.
+- The background monitor of the fibre line needs about half the processor time it did.
+- Quick Setup no longer offers "Router only" on a box with one port and no Wi-Fi: it would have left no way in.
+- On a mesh access point, the pages no longer offer what only the main box can do: blocking a device's internet, giving it a fixed address, moving the network's address, and the Wi-Fi name and password.
+
 ### Fixed
+- **Security, please update if you run 0.7.0:** any device on your home network could take full control of the box through the mesh function, even if you never set up a mesh. The first release (`black-2026-11-02c`) doesn't have this problem.
+- **Security fixes from OpenWrt** since 0.7.0, for DNS and DHCP (dnsmasq, odhcpd), SSH (dropbear), Wi-Fi (hostapd), Wi-Fi steering in a mesh (usteer), dynamic DNS and the Linux kernel. The worst one: a forged DNS answer could run commands on a box that uses dynamic DNS.
+- **Security:** messages from your provider are always shown as plain text in Advanced. Before, they could run as a script in the admin pages.
+- **Security:** an access point only installs firmware offered by its own main box. It gets a key for this when it joins. If it says that key is missing (main box reset, or updated long after the access point), hold the WPS button on both once.
+- **Security:** a Wi-Fi device can't pass itself off as a cabled access point and join the mesh by itself any more.
+- **Settings no longer wiped at every start** when the first block of the settings flash is worn or a power cut hit it. A power cut during the very first start could also leave the box unable to keep any settings.
+- **Fibre that registers but gets no answer to the internet login** is restarted by the box again. This stopped working in 0.7.0.
+- **Fibre:** when the box restarts a stuck fibre line and that fails, it keeps trying every 10 seconds. Before, the fibre could stay off until you restarted the box. A box also no longer tries the line for a moment with a made-up serial number while it loads your settings.
+- **The Fibre page's events are complete again** (registered, signal lost, what the provider's equipment said) and survive a power cut. Most were missing in 0.7.0.
+- When the box loses power it tells your provider so, instead of reporting an equipment fault.
+- **No more restart every hour on a line that isn't registered.** The fibre watchdog now only steps in when the fibre worked since the last start, and never when the provider has blocked the box.
+- **Saved settings are no longer undone** when the box answered slowly, and the page no longer says "undone" when they were kept. If the box stops answering altogether, it says that it can't tell.
+- **A change the box has undone stays undone.** It used to come back with the next thing you saved.
+- **Two people changing settings at the same moment:** the second one's page could say "saved" when the box had skipped the change, and the first one's change lost its safety net. Now the page says the box is busy and to try again in a minute or two.
+- **Quick Setup's "Finish" works however long you take.** After 5 minutes your login had ended and the button did nothing. A login now lasts an hour, as in Advanced, and if you do have to log in again, first-time setup goes on where you were. It also tells you now when ad blocking couldn't be set up.
+- **A restart that doesn't start no longer looks as if it worked.** The page showed "Restarting", reloaded, and nothing had happened, because your login had ended. Now it asks you to log in.
+- **A backup that went in only partly says so,** and asks you to restore it again before you restart the box.
+- **Pages open in two tabs:** after the box restarts and you log in again in one, the other goes on with that login. It used to throw the new login away.
+- **The red fibre light works.** It blinks when no light comes in over the fibre, as with the stock firmware. It stayed off before.
+- **One mistyped address can't take the network down any more.** A wrong DNS server, a wrong fixed address, or one address kept for two devices stopped DNS and new connections for every device. The pages refuse them now.
+- **"The box isn't answering"** shows when the box restarts or you left its network. Before, pages blamed your provider or your password. They carry on by themselves when it's back.
+- **Quick Setup no longer changes settings you didn't touch:** Wi-Fi security ("WPA2 only" for an older printer, say), a band you switched off, IPv6 off, the LAN ports, and which VLANs go to your router stay as they are.
+- Bridge mode: saving Quick Setup again applies the "only tagged VLANs" filter to a box that was already in bridge mode, and clearing your router's address removes it.
+- **Half-bridge: your router gets IPv6 for its own network.** It only got an address for itself before, so devices behind it had no IPv6. On lines with a small prefix (/60 or /64) the router gets it and this box's own LAN and Wi-Fi use IPv4. A /64 can't be passed on to the network behind the router.
+- **Half-bridge: your router notices when the internet is down,** so its failover works. After 30 seconds without the internet login its port restarts once, and once more when the line is back.
+- **Half-bridge: the box stays reachable at 192.168.100.1 while the internet is down.** On a box with one LAN port, a wrong PPPoE password locked you out before.
+- **Half-bridge: the router is told the line's real packet size (MTU)** instead of always 1492.
+- **Half-bridge: Home shows whether your router has the public address.** It always showed the router as down.
+- Half-bridge: leaving the mode brings the internet back without a restart, and a phone on the USB port works as backup for the box's own network and Wi-Fi (not for your router).
+- **Your home network no longer lands on the guest network's addresses** when it moves off your internet router's. The guest network moves too when the internet side uses its addresses.
+- Mobile internet on "Always": nothing leaves by the main connection any more. IPv6, which the phone doesn't give, is off meanwhile and comes back when you switch to another setting.
+- Pi-hole: a block list picked while the lists were still loading is kept, the page updates by itself after a save, and Advanced > Pi-hole saves without a new password.
+- Network page: an address on the guest network or the VPN is refused, and local names follow when the home network moves.
+- Devices page: renaming a device keeps its other addresses in a fixed-address entry.
+- VPN page: "Copy public key" works.
+- Fibre provisioning map: a few values at the end of an entry showed the wrong number.
+- Home: CPU use is right after 124 days without a restart.
+- Fibre in Advanced: the equalisation delay (EqD) shows again, and checksum errors your fibre didn't cause are no longer blamed on it.
+- **2.4 GHz Wi-Fi on Auto really stays on channels 1, 6 and 11.** The 0.7.0 notes said so, but new boxes still used all 13.
+- **Encrypted DNS is really on by default now,** as earlier notes said. DNS servers you typed in are kept. If you prefer your provider's DNS, pick it on the Network page; it stays that way.
+- **A box that was unplugged for months gets back online.** Its clock was too far behind for encrypted DNS, so it couldn't find a time server to correct it.
+- When the internet is down on a line without a login (automatic IP), the advice no longer sends you to check a username and password.
+- Speed test: without internet, or behind a provider's sign-in page, it says so right away instead of hanging.
+- A page left open during an update loads the new version by itself, instead of getting stuck on an error.
+- Lists you opened stay open, and the fibre log no longer jumps back to the top every few seconds.
+- Messages about a problem stay on screen twice as long, and a new message replaces the old one instead of covering it.
+- Mesh: an access point you removed with "Forget" stays removed.
+- Hotspot sharing block: turning it on also stops connections that are already open, it covers a guest network made later, and "Clear list" works on a mesh access point too.
+- VPN: a new device gets the first free address, so adding devices keeps working after many were added and removed.
+- Logging in over SSH shows the AlphaWRT version instead of "OpenWrt SNAPSHOT", and the right address for the web pages. It said `http://192.168.1.1/24`, and kept the old address after you changed it.
+- The System page shows the AlphaWRT version too, and no longer offers a firmware update this model can't do yet; it links to the guide instead.
 - The project link in the footer and on the login page now opens the SK-G7220's own GitHub page, not the GN630V's.
 - **Wi-Fi chip hanging after a day or two (not proven yet).** Newer upstream Wi-Fi driver fixes are in: the driver waits longer before it decides the chip has stopped answering, which is what used to start the endless reset loop, and it handles commands lost during a reset better. If the chip does need a full reset, the box now also stops and restarts the network processor that shares the Wi-Fi chip's buffers, which the driver used to skip. No box has run this long enough to say it's cured. If the chip still hangs, the box saves the logs and restarts itself, as in 0.7.0. ([#6](https://github.com/idiazraz/alphawrt-sk-g7220/issues/6))
 
 ### Known issues
+- The automatic fibre restart, the power-loss message, the clock fix and the red fibre light haven't been tried on a real box yet.
 - The new full reset of the Wi-Fi chip hasn't been tried on a real SK-G7220 yet. If the driver reports that it failed, the box restarts itself (at most once an hour). If Wi-Fi stays down and the box doesn't restart, save `dmesg` and `logread`, then power-cycle it.
 
 ## 0.7.0 (2026-12-20)

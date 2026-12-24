@@ -28,6 +28,9 @@ CONFIG_PACKAGE_ddns-scripts-services=y
 CONFIG_PACKAGE_luci-app-ddns=y
 CONFIG_PACKAGE_luci-app-upnp=y
 CONFIG_PACKAGE_miniupnpd-nftables=y
+# OpenWrt's new default, RSTP on the LAN bridge: left out, a mesh access point's
+# loop guard (mesh-ap) is tuned for the kernel's STP
+# CONFIG_PACKAGE_ustp is not set
 CONFIG_PACKAGE_usteer=y
 CONFIG_PACKAGE_luci-app-usteer=y
 CONFIG_PACKAGE_luci-proto-wireguard=y
@@ -64,7 +67,8 @@ CONFIG_PACKAGE_usbmuxd=y
 CONFIG_PACKAGE_kmod-usb-net-rndis=y
 CONFIG_PACKAGE_kmod-usb-net-cdc-ncm=y
 # The web footer and login credit link here (LuCI reads HOME_URL in /etc/os-release).
-# VERSIONOPT needs IMAGEOPT; image file names stay as they were.
+# VERSIONOPT needs IMAGEOPT. The name and version number come from the GN630V's
+# config (build.sh); image files are called alphawrt-airoha-an7581-*.
 CONFIG_IMAGEOPT=y
 CONFIG_VERSIONOPT=y
 CONFIG_VERSION_HOME_URL="https://github.com/idiazraz/alphawrt-sk-g7220"

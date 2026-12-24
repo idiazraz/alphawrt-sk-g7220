@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idiazraz <100824525+idiazraz@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 07:52:33 +0000
+Subject: [PATCH] mt76: mt7996: flow callbacks only with MediaTek's WED
+
+Our own change, not an upstream backport. The current mt76 calls WED flow
+callbacks in a form the airoha kernel does not have, so mt7996 no longer
+builds. The Airoha WED has none of them and mt7996 never starts a WED on it,
+so leave them out there.
+
+Limit: compiled only. Not yet tested on hardware.
+---
+ ...w-callbacks-only-with-MediaTek-s-WED.patch | 40 +++++++++++++++++++
+ 1 file changed, 40 insertions(+)
+ create mode 100644 package/kernel/mt76/patches/004-mt7996-flow-callbacks-only-with-MediaTek-s-WED.patch
+
+diff --git a/package/kernel/mt76/patches/004-mt7996-flow-callbacks-only-with-MediaTek-s-WED.patch b/package/kernel/mt76/patches/004-mt7996-flow-callbacks-only-with-MediaTek-s-WED.patch
+new file mode 100644
+index 0000000000..c1316906e2
+--- /dev/null
++++ b/package/kernel/mt76/patches/004-mt7996-flow-callbacks-only-with-MediaTek-s-WED.patch
+@@ -0,0 +1,40 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: idiazraz <100824525+idiazraz@users.noreply.github.com>
++Date: Wed, 23 Dec 2026 12:00:00 +0800
++Subject: [PATCH] wifi: mt76: mt7996: flow callbacks only with MediaTek's WED
++
++Our own change, not an upstream backport. The driver flushes and queries
++offloaded flows through MediaTek's WED, in a form the airoha kernel doesn't
++have, so it no longer builds there. The Airoha WED has no such callbacks, and
++mt7996 never starts a WED on it. mac80211 does without them.
++---
++--- a/mt7996/main.c
+++++ b/mt7996/main.c
++@@ -4486,6 +4486,8 @@ mt7996_sta_wed(struct mt7996_dev *dev, s
++ 	return &dev->mt76.mmio.wed;
++ }
++ 
+++/* only MediaTek's WED has flow callbacks, the Airoha one has none */
+++#ifdef CONFIG_NET_MEDIATEK_SOC_WED
++ struct mt7996_flow_wcid {
++ 	struct mtk_wed_device *wed;
++ 	u16 idx;
++@@ -4620,6 +4622,7 @@ mt7996_flow_offload_stats(struct ieee802
++ 
++ 	return ret;
++ }
+++#endif /* CONFIG_NET_MEDIATEK_SOC_WED */
++ 
++ static int
++ mt7996_net_fill_forward_path(struct ieee80211_hw *hw,
++@@ -4999,8 +5002,10 @@ const struct ieee80211_ops mt7996_ops =
++ #endif
++ 	.set_radar_background = mt7996_set_radar_background,
++ 	.net_fill_forward_path = mt7996_net_fill_forward_path,
+++#ifdef CONFIG_NET_MEDIATEK_SOC_WED
++ 	.flow_offload_flush = mt7996_flow_offload_flush,
++ 	.flow_offload_stats = mt7996_flow_offload_stats,
+++#endif
++ #if defined(CONFIG_NET_MEDIATEK_SOC_WED) || defined(CONFIG_MT7996_NPU)
++ 	.net_setup_tc = mt7996_net_setup_tc,
++ #endif

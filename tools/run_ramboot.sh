@@ -10,10 +10,11 @@ REPO_ROOT=$(cd "$HERE/.." && pwd)
 PORT=${1:-/dev/cu.usbserial-0001}
 IP="192.168.1.126"
 CHUNKS_DIR="/tmp/sk7220_chunks"
-ITB="${OPENWRT_TREE:-$(dirname "$0")/../openwrt}/bin/targets/airoha/an7581/openwrt-airoha-an7581-skyworth_sk-g7220-black-initramfs-uImage.itb"
+OUT="${OPENWRT_TREE:-$(dirname "$0")/../openwrt}/bin/targets/airoha/an7581"
+ITB=$(ls -t "$OUT"/*-skyworth_sk-g7220-black-initramfs-uImage.itb 2>/dev/null | head -1)
 
 if [ ! -f "$ITB" ]; then
-    echo "ERROR: ITB image not found at $ITB"
+    echo "ERROR: no initramfs image (.itb) in $OUT"
     exit 1
 fi
 

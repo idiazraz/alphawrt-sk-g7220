@@ -10,27 +10,26 @@ Wi-Fi back without a reboot.
 
 Limit: compiled only. Not yet tested on hardware.
 ---
- package/kernel/mt76/Makefile                  |   2 +-
- ...-and-restart-the-NPU-in-a-full-reset.patch | 187 ++++++++++++++++++
+ package/kernel/mt76/Makefile                       |   2 +-
+ ...-stop-and-restart-the-NPU-in-a-full-reset.patch | 187 +++++++++++++++++++++
  2 files changed, 188 insertions(+), 1 deletion(-)
- create mode 100644 package/kernel/mt76/patches/003-mt7996-stop-and-restart-the-NPU-in-a-full-reset.patch
 
 diff --git a/package/kernel/mt76/Makefile b/package/kernel/mt76/Makefile
-index 78b4fdd..80b8e4a 100644
+index 0ce68c4710..be0a1b54ae 100644
 --- a/package/kernel/mt76/Makefile
 +++ b/package/kernel/mt76/Makefile
 @@ -1,7 +1,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=mt76
--PKG_RELEASE:=4
-+PKG_RELEASE:=5
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
  
  PKG_LICENSE:=BSD-3-Clause-Clear
  PKG_LICENSE_FILES:=
 diff --git a/package/kernel/mt76/patches/003-mt7996-stop-and-restart-the-NPU-in-a-full-reset.patch b/package/kernel/mt76/patches/003-mt7996-stop-and-restart-the-NPU-in-a-full-reset.patch
 new file mode 100644
-index 0000000..97e3d32
+index 0000000000..97e3d32fcc
 --- /dev/null
 +++ b/package/kernel/mt76/patches/003-mt7996-stop-and-restart-the-NPU-in-a-full-reset.patch
 @@ -0,0 +1,187 @@

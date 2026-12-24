@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idiazraz <100824525+idiazraz@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 20:14:14 +0000
+Subject: [PATCH] net: bob: en7571: say once that the probe is deferred
+
+A deferral is logged at debug level only, and the kernel's own "deferred
+probe pending" warning comes later. Say it once when it happens.
+---
+ drivers/net/bob/airoha/en7571_main.c | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/net/bob/airoha/en7571_main.c b/drivers/net/bob/airoha/en7571_main.c
+index 313c91e955..b2adf79412 100644
+--- a/drivers/net/bob/airoha/en7571_main.c
++++ b/drivers/net/bob/airoha/en7571_main.c
+@@ -547,8 +547,10 @@ static int en7571_probe(struct i2c_client *client)
+ 	 * No ACK this early: the BoB answers once the xPON PHY has set up the
+ 	 * PON pins. Retry when other devices bind instead of giving up.
+ 	 */
+-	if (ret == -ENXIO)
+-		return dev_err_probe(dev, -EPROBE_DEFER, "no ACK yet, deferring\n");
++	if (ret == -ENXIO) {
++		dev_info_once(dev, "no ACK yet, deferring the probe\n");
++		return dev_err_probe(dev, -EPROBE_DEFER, "no ACK yet\n");
++	}
+ 	if (ret < 0)
+ 		return dev_err_probe(dev, ret, "I2C probe failed\n");
+ 	if (!ret)
