@@ -104,12 +104,12 @@ The same AlphaWRT interface as the GN630V. Two web interfaces, one login; switch
 Black only: this image won't work on the White.
 
 1. On stock, connect to a LAN port. Stock is at `192.168.0.1`. If your home router uses the same address, connect only to the board.
-2. On the firmware upgrade page, upload `alphawrt-<version>-sk-g7220-tclinux-factory.bin` (for example `alphawrt-0.7.0-sk-g7220-tclinux-factory.bin`). Keep `tclinux` in the file name, stock needs it.
+2. On the firmware upgrade page, upload `alphawrt-<version>-sk-g7220-tclinux-factory.bin` (for example `alphawrt-0.7.1-sk-g7220-tclinux-factory.bin`). Keep `tclinux` in the file name, stock needs it.
 3. The board writes the spare bank and restarts. Stock stays in the other bank.
 4. Open `http://192.168.1.1`. The root password is blank, as on any OpenWrt install. Set one in Quick Setup.
 5. Choose Router in Quick Setup to use the 2.5G WAN port. The board restarts to switch.
 
-Coming from black-2026-11-02c, upgrading in place to 0.7.0 hasn't been tested. The tested path is to go [back to stock](#back-to-stock) and install from there.
+Coming from black-2026-11-02c, upgrading in place to 0.7.0 or later hasn't been tested. The tested path is to go [back to stock](#back-to-stock) and install from there.
 
 The WAN port and fibre can't run together: a switch on the board routes one link to either the optics or the WAN chip, so the mode is chosen at boot. Details and the SSH route: [black/STOCK-UPGRADE.md](black/STOCK-UPGRADE.md). Have a serial console ready if you can, in case an install goes wrong.
 
@@ -120,8 +120,8 @@ Stock stays in the other flash bank. There is no one-command switch back on the 
 The Black builds with `black/build.sh`. It clones Sirherobrine23's airoha OpenWrt branch and `airoha_all` kernel at pinned commits, then applies the patches shared with the GN630V and the Black's own (`black/openwrt-patches/`, `black/kernel-patches/`). The packages, shared patches and feed pins come from the [GN630V repo](https://github.com/idiazraz/gn630v-alphawrt), so check it out next to this one, at the same release tag:
 
 ```sh
-git clone -b v0.7.0 https://github.com/idiazraz/gn630v-alphawrt alphawrt
-git clone -b v0.7.0 https://github.com/idiazraz/alphawrt-sk-g7220
+git clone -b v0.7.1 https://github.com/idiazraz/gn630v-alphawrt alphawrt
+git clone -b v0.7.1 https://github.com/idiazraz/alphawrt-sk-g7220
 cd alphawrt-sk-g7220
 black/build.sh        # set ALPHAWRT=<path> if the GN630V repo is somewhere else
 ```
